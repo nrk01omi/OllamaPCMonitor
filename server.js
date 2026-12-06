@@ -531,7 +531,7 @@ async function main() {
   await loadSavedPowerEvents();
   await loadSavedIdleEvents();
   monitor.listen(monitorPort, '127.0.0.1', () => console.log(`Monitor: http://127.0.0.1:${monitorPort}`));
-  if (process.env.CONTROL_ENABLED === '1') control.listen(controlPort, controlHost,
+  if (process.env.CONTROL_ENABLED === '1' || only3090Q2) control.listen(controlPort, controlHost,
     () => console.log(`Model control: http://${controlHost}:${controlPort}`));
   if (process.env.CONTROL_ENABLED === '1' || only3090Q2) {
     if (only3090Q2) {
