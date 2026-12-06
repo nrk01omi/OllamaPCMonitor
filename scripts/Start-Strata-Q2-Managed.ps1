@@ -2,7 +2,7 @@ $ErrorActionPreference = 'Stop'
 $root = 'C:\Users\omik\AppData\Local\Strata\install'
 $terminal = 'F:\Strata\terminal\0.1.69'
 $python = 'F:\Strata\terminal\current\python\python.exe'
-$config = Join-Path (Split-Path $root -Parent) 'launch/q2_0-32k.json'
+$config = Join-Path (Split-Path $root -Parent) 'launch/q2_0-128k.json'
 $server = Join-Path $terminal 'serve\server.py'
 $pidFile = Join-Path (Split-Path $PSScriptRoot -Parent) 'data\strata-q2-managed.pid'
 
@@ -24,7 +24,12 @@ if (Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction SilentlyCont
 
 $arguments = @($server, '--engine', 'strata', '--config', $config, '--host', '127.0.0.1', '--port', '8080') |
     ForEach-Object { '"' + $_.Replace('"', '\"') + '"' }
-$process = Start-Process -FilePath $python -ArgumentList ($arguments -join ' ') -WorkingDirectory $terminal -WindowStyle Hidden -PassThru
+# Launch through WMI so the engine is NOT a child of the OllamaPCMonitor scheduled task.
+# Stop-ScheduledTask (restart-monitor.ps1) kills the task's whole process tree; a Start-Process child died with it.
+$commandLine = '"' + $python + '" ' + ($arguments -join ' ')
+$created = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $commandLine; CurrentDirectory = $terminal }
+if ($created.ReturnValue -ne 0) { throw "Q2_0 launch failed (Win32_Process.Create code $($created.ReturnValue))" }
+$process = Get-Process -Id ([int]$created.ProcessId) -ErrorAction Stop
 @{ pid = $process.Id; startedAt = $process.StartTime.ToUniversalTime().ToString('o') } |
     ConvertTo-Json -Compress | Set-Content -LiteralPath $pidFile -NoNewline
 Start-Sleep -Seconds 2

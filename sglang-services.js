@@ -12,7 +12,7 @@ const MODELS = {
   deepseekflashvision: { label: 'DeepSeek-V4.1-Flash / Project Maya Maya-XS 64K (Vision あり)', port: 8080, api: 'maya', inferenceModel: 'deepseek-v4.1-flash', contextWindow: 65536, vision: true, start: 'Start-DeepSeek-Managed.ps1', stop: 'Stop-DeepSeek-Managed.ps1', pidFile: require('node:path').join(__dirname, 'data', 'deepseek-managed.pid') },
   strata128k: { label: 'Qwen3.8-Flash-Next / Strata 128K (Vision なし)', port: 18082, vision: false, start: 'Start-Strata-Managed.ps1', stop: 'Stop-Strata-Managed.ps1', pidFile: require('node:path').join(__dirname, 'data', 'strata-managed.pid') },
   strata128kvision: { label: 'Qwen3.8-Flash-Next / Strata 128K (Vision あり)', port: 18082, vision: true, start: 'Start-Strata-Vision-Managed.ps1', stop: 'Stop-Strata-Managed.ps1', pidFile: require('node:path').join(__dirname, 'data', 'strata-managed.pid') },
-  qfnq2: { label: 'Qwen3.8-Flash-Next / Strata Q2_0 32K (3090)', port: 8080, api: 'strata-q2', inferenceModel: 'qwen3.8-flash-next-q2_0', contextWindow: 32768, start: 'Start-Strata-Q2-Managed.ps1', stop: 'Stop-Strata-Q2-Managed.ps1', pidFile: require('node:path').join(__dirname, 'data', 'strata-q2-managed.pid') }
+  qfnq2: { label: 'Qwen3.8-Flash-Next / Strata Q2_0 128K (3090)', port: 8080, api: 'strata-q2', inferenceModel: 'qwen3.8-flash-next-q2_0', contextWindow: 131072, start: 'Start-Strata-Q2-Managed.ps1', stop: 'Stop-Strata-Q2-Managed.ps1', pidFile: require('node:path').join(__dirname, 'data', 'strata-q2-managed.pid') }
 };
 
 function runScript(script, args = []) {

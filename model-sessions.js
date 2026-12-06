@@ -38,8 +38,8 @@ const VARIANTS = {
   deepseekflashvision: { name: 'DeepSeek-V4.1-Flash / Project Maya Maya-XS 64K (Vision あり)', api: 'maya', startScript: 'Start-DeepSeek-Managed.ps1', stopScript: 'Stop-DeepSeek-Managed.ps1', port: 8080, inferenceModel: 'deepseek-v4.1-flash', contextWindow: 65536, vision: true, minFreeMiB: 24576, startupTries: 600 },
   // Judge-only model served by Flide in WSL.  Whisper and the reranker stay loaded
   // next to it (fp8 weights, ~18 GB), so the session never pauses them.
-  // 3090: the tested Q2_0 32K configuration; do not advertise an untested 128K context.
-  qfnq2: { name: 'Qwen3.8-Flash-Next / Strata Q2_0 32K (3090・Vision なし)', api: 'strata-q2', startScript: 'Start-Strata-Q2-Managed.ps1', stopScript: 'Stop-Strata-Q2-Managed.ps1', port: 8080, inferenceModel: 'qwen3.8-flash-next-q2_0', contextWindow: 32768, vision: false, minFreeMiB: 20000, startupTries: 300 },
+  // 3090: Q2_0 128K configuration (q2_0-128k.json; same 131072 setup as k128, verified in #80).
+  qfnq2: { name: 'Qwen3.8-Flash-Next / Strata Q2_0 128K (3090・Vision なし)', api: 'strata-q2', startScript: 'Start-Strata-Q2-Managed.ps1', stopScript: 'Stop-Strata-Q2-Managed.ps1', port: 8080, inferenceModel: 'qwen3.8-flash-next-q2_0', contextWindow: 131072, vision: false, minFreeMiB: 20000, startupTries: 300 },
   onejev9b: { name: 'OneJev 9B', startScript: 'Start-OneJev-Flide.ps1', stopScript: 'Stop-OneJev-Flide.ps1', port: 8083, inferenceModel: 'onejev1.6-9b', contextWindow: 16384, vision: false,
     api: 'systemone', inferencePort: 8082, pauseAux: false, minFreeMiB: 20000, startupTries: 90 }
 };

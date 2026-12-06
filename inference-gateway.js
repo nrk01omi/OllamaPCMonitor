@@ -4,7 +4,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 
 const BACKENDS = {
-  qfnq2: { port: 8080, model: 'qwen3.8-flash-next-q2_0', configFile: 'C:/Users/omik/AppData/Local/Strata/launch/q2_0-32k.json' },
+  qfnq2: { port: 8080, model: 'qwen3.8-flash-next-q2_0', configFile: 'C:/Users/omik/AppData/Local/Strata/launch/q2_0-128k.json' },
   strata128k: { port: 18082, model: 'qwen3.8-flash-next-iq2_xs' },
   strata128kvision: { port: 18082, model: 'qwen3.8-flash-next-iq2_xs' },
   qwen38: { port: 30000, model: 'qwen3.8-27b' },
