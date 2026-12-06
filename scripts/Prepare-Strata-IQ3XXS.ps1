@@ -1,5 +1,5 @@
 $ErrorActionPreference = 'Stop'
-$root = 'C:\Apps\Strata'
+$root = 'C:\Apps\Strata\terminal'
 $python = Join-Path $root '.venv\Scripts\python.exe'
 if (-not (Test-Path -LiteralPath $python)) { throw "Strata Python environment missing: $python" }
 Push-Location $root

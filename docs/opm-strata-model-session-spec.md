@@ -161,6 +161,14 @@ OPM が GPU PC を使う間は、NKS 側にも期限付きの「外部 LLM セ�
 - OPM 障害・PC 再起動・起動失敗・TTL 失効の各場合に、セッションが残留せず、電源抑止と GPU 排他が整合する。
 ## Project Maya / GLM-5.3-Flash Maya-XS
 
-2026-11-20: Project Maya をモデルセッション ID `glm53flash` として追加。ローカル推論 API は `127.0.0.1:8080`、OPM の共通 OpenAI 互換 API は従来どおり `8082`。実効モデル ID は `glm-5.3-flash`。ready 判定では Project Maya `/health` のモデル ID と `max_context=131072` を確認する。対象構成はテキスト専用 Maya-XS / 128K。
+2026-11-20: Project Maya をモデルセッション ID `glm53flash` として追加。ローカル推論 API は `127.0.0.1:8080`、OPM の共通 OpenAI 互換 API は従来どおり `8082`。実効モデル ID は `glm-5.3-flash`。ready 判定では Project Maya `/health` のモデル ID と `max_context=131072` を確認する。対象構成はテキスト専用 Maya-XS / 128K。2026-11-22: NASへ返す `/v1/models` の `api` は `openai` とする（`maya` はOPM内部のバックエンド/health判定専用）。NASは他のOpenAI互換モデルと同様に `POST :8082/v1/chat/completions` を使い、OPMがローカル `127.0.0.1:8080` へ中継する。
 
 公式 GGUF 2 shard の取得・検証後、ダッシュボードから初回エンジン構築を実行できる。セットアップ先は `C:\Apps\ProjectMaya` と `D:\Maya-data\models`。初期セットアップでは推論サーバーを起動しない。他の管理モデルが起動中、または GPU 0 の空きが24GiB未満ならセットアップ・起動を拒否する。起動・停止は管理 PID のみを対象にし、セッション ready 前に API の状態を確認する。停止中も `GET /control/v1/model-sessions` と `/v1/models` にモデルを掲載する。
+
+## OrcaRouter Qwen3.8-Flash-Next Uncensored
+
+`strata128kuncensored` は OrcaRouter IQ3_XXS のテキスト専用構成。NAS は他のモデルと同じ `api=openai` / `POST :8082/v1/chat/completions` を使い、実効モデル ID は `orcarouter-qwen3.8-flash-next-uncensored-iq3_xxs`。既存 Strata とポートを共有するため同時起動しない。Strata の `docs/ORCA.md` に合わせ、初期コンテキストは 32K とする。
+
+準備は OPM の `/monitor/api/strata-uncensored/setup` から開始し、作業宣言と全モデル停止を必須にする。HF repo は gated のため利用許可と Hugging Face CLI ログインが必要。モデルは専用ディレクトリ `D:\Strata-data\models\Qwen3.8-Flash-Next-Uncensored-IQ3_XXS` に取得し、既存モデルの dense pack は流用せず `tools/iq_pack.py --compat-bf16` で `D:\Strata-data\packs\orca-iq3_xxs` を作る。画像入力は初版の対象外。Strata の互換資料は 49.8 GiB の空き RAM にランタイム分を加算するよう記載しており、起動スクリプトは余裕を見て空き 52 GiB 未満なら開始しない。ready 判定では実効モデル名、32K context、vision 無効を照合する。
+
+2026-12-07 追記: 既存のIQ3_XXS本体にOrcaRouterのF16 mmprojを追加し、Vision構成 `strata128kuncensoredvision` を別カタログIDとして用意した。共通推論入口は `:8082/v1/chat/completions`、実効モデル名は同じ `orcarouter-qwen3.8-flash-next-uncensored-iq3_xxs`、Visionあり・131072 context。Vision設定とOPMカタログは反映済みだが、実機起動は未確認。OPMの起動要求は空きRAM 44.1 GiBに対し52 GiB必須で安全拒否されたため、起動可能・外部推論可能とは判定しない。カタログの `compatible=false` と理由を返し、OPM起動・外部セッション作成の両方でRAMゲートを適用する。

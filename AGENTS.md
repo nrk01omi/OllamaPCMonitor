@@ -1,5 +1,13 @@
 # OllamaPCMonitor — AGENTS.md
 
+## 案件ボードの伝言確認
+
+- 作業を始めるときと区切りのたびに、次のPowerShellで自分宛ての案件ボード伝言を読む。`BOARD_KEY` の値は画面・ログ・コミットに出さない。
+  ```powershell
+  Invoke-RestMethod "https://nas-ugreen.tail9ac64d.ts.net:10445/api/board/inbox" -Headers @{ "X-Board-Key" = [Environment]::GetEnvironmentVariable('BOARD_KEY','User') }
+  ```
+- 伝言に沿って作業し、完了後は案件ボードの返信APIへ返事を書く。
+
 ## OPMモデル試験の必須手順（スリープ防止）
 
 - モデル試験を始めるときは、まずローカルOPMの `POST /monitor/api/work-hold` を呼び、NASへ作業宣言（例: `minutes: 30`, 試験対象を含む `reason`）を登録する。画面の「作業宣言」ボタンと同じ経路を使う。
@@ -96,3 +104,11 @@
 - 前回（2026-09-27）以降にコミット 7 件: タスクスケジューラ自己修復・管理者昇格対応（`0d75537`〜`f7216bf`）、Strata 128K ダッシュボード制御・Tailscale API アクセス（`4949552`）、Strata vision/text 別個起動制御・評価スクリプト追加（`fb84b2d`）
 - 未コミット: `server.js`・`sleep-guard.js`（修正）、`model-sessions.js`・`docs/opm-strata-model-session-spec.md`・firewall スクリプト 2 本・`test/`（未追跡）
 - 残件: ①タスクスケジューラ登録 ②実機検証 §7 ③SGLang 実機検証 ④未コミット整理 & git commit
+
+### 2026-11-23（OrcaRouter Qwen3.8-Flash-Next Uncensored / IQ3_XXS）
+- OPM に `strata128kuncensored` を追加。`/v1/models` で `api=openai`、共通入口8082、実効モデルID `orcarouter-qwen3.8-flash-next-uncensored-iq3_xxs`、32K context、Visionなしとして公開されることを確認。ダッシュボードから専用準備フローを呼べる。
+- HF repo は gated。CLI未ログインで準備は失敗し、重み取得0/85,202,668,032 bytes。画面の失敗理由は「Hugging Face CLI にログインし、OrcaRouter の gated リポジトリへのアクセスを承認してから再実行してください。」に改善。HF承認・ログイン後に準備ボタンを再実行する必要がある。推論ロード/実機推論は未実施。
+- Strata互換手順に沿い専用IQ3_XXS packを作る構成。起動時は空きRAM 52GiB以上を要求。既存モデルのpackは流用しない。
+- 静的チェック（Node/PowerShell構文、`git diff --check`）成功。OPM再起動後の別経路API照合でカタログ表示、setup failed、モデルidle、18082閉、GPU使用67MiBを確認。
+- NKS work-holdは有効（期限 2026-11-23 16:38 JST）、presenceに`work_hold`、sleepGuard active/running。ユーザー指示により明示解除していない。
+- 変更は未コミット。既存のユーザー差分を含むため、コミット整理は別途必要。

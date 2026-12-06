@@ -1,0 +1,50 @@
+{
+  "context": 524288,
+  "mode": "coding",
+  "started_utc": "2026-11-21T05:14:47.267431+00:00",
+  "finished_utc": "2026-11-21T05:19:39.424653+00:00",
+  "prompt_content_tokens": 517316,
+  "rendered_prompt_tokens": 517328,
+  "context_reported_by_tokenizer": 524288,
+  "max_tokens": 384,
+  "wall_seconds": 292.166,
+  "ok": true,
+  "error": null,
+  "response": {
+    "id": "chatcmpl-4b2f0837bac44072b8e8492d",
+    "object": "chat.completion",
+    "created": 1795238088,
+    "model": "glm-5.3-flash",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "```python\nfrom datetime import datetime, timezone\nfrom email.utils import parsedate_to_datetime\n\nMAX_RETRY_DELAY_SECONDS = 900\n\ndef parse_retry_after(value, now=None):\n    if not isinstance(value, str):\n        return None\n    s = value.strip()\n    if not s:\n        return None\n    if s.isdigit():\n        return min(int(s), MAX_RETRY_DELAY_SECONDS)\n    try:\n        dt = parsedate_to_datetime(s)\n    except (TypeError, ValueError):\n        return None\n    if dt is None:\n        return None\n    if dt.tzinfo is None:\n        dt = dt.replace(tzinfo=timezone.utc)\n    if now is None:\n        now = datetime.now(timezone.utc)\n    if now.tzinfo is None:\n        now = now.replace(tzinfo=timezone.utc)\n    delta = (dt - now).total_seconds()\n    if delta <= 0:\n        return 0\n    return min(int(delta) + (1 if delta % 1 else 0), MAX_RETRY_DELAY_SECONDS)\n```\n\nWait — the delta is already whole seconds from parsedate (no fractional part typically), but to be safe: round positive differences up. `int(delta) + 1` if there's a fractional remainder. Actually `delta % 1` on a float: if delta is 5.0, `5.0 % 1 == 0.0` → falsy, so no +1. If 5.5 → +1 → 6. Good. But `int(delta)` for delta=5.5 gives 5, +1 = 6. Correct ceiling. For delta=5.0 → 5. Good.\n\nAlso `parsedate_to_datetime` raises ValueError on malformed input. Fine. Return None for missing/non-string/negative/malformed — negative handled by delta <= "
+        },
+        "finish_reason": "length"
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 517328,
+      "completion_tokens": 384,
+      "total_tokens": 517712,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "timings": {
+      "cache_n": 0,
+      "prompt_n": 517328,
+      "prompt_ms": 272204.5,
+      "prompt_per_token_ms": 0.526,
+      "prompt_per_second": 1900.5,
+      "predicted_n": 384,
+      "predicted_ms": 18465.3,
+      "predicted_per_token_ms": 48.087,
+      "predicted_per_second": 20.8,
+      "draft_n": 0,
+      "draft_n_accepted": 0
+    }
+  }
+}

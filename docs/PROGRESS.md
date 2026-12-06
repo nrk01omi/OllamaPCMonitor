@@ -145,3 +145,11 @@
 **未決の事項**
 - 実装差分（ポート変更・ローカル MCP 検知方式）のオーナー承認（持ち越し）
 - `model-sessions.js` / `docs/opm-strata-model-session-spec.md` の用途・コミット可否未確認
+
+### 2026-11-23（OrcaRouter Qwen3.8-Flash-Next Uncensored / IQ3_XXS）
+- OPM に `strata128kuncensored` を追加。`/v1/models` で `api=openai`、共通入口8082、実効モデルID `orcarouter-qwen3.8-flash-next-uncensored-iq3_xxs`、32K context、Visionなしとして公開されることを確認。ダッシュボードから専用準備フローを呼べる。
+- HF repo は gated。CLI未ログインで準備は失敗し、重み取得0/85,202,668,032 bytes。画面の失敗理由は「Hugging Face CLI にログインし、OrcaRouter の gated リポジトリへのアクセスを承認してから再実行してください。」に改善。HF承認・ログイン後に準備ボタンを再実行する必要がある。推論ロード/実機推論は未実施。
+- Strata互換手順に沿い専用IQ3_XXS packを作る構成。起動時は空きRAM 52GiB以上を要求。既存モデルのpackは流用しない。
+- 静的チェック（Node/PowerShell構文、`git diff --check`）成功。OPM再起動後の別経路API照合でカタログ表示、setup failed、モデルidle、18082閉、GPU使用67MiBを確認。
+- NKS work-holdは有効（期限 2026-11-23 16:38 JST）、presenceに`work_hold`、sleepGuard active/running。ユーザー指示により明示解除していない。
+- 変更は未コミット。既存のユーザー差分を含むため、コミット整理は別途必要。

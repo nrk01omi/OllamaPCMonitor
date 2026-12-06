@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const { execFile } = require('node:child_process');
+const { getGpuStatus } = require('./gpu');
 
 const MODELS = {
   qwen38: { label: 'Qwen3.8-27B', port: 30000, start: 'Start-Qwen38-SGLang.ps1', stop: 'Stop-Qwen38-SGLang.ps1', pidFile: '\\\\wsl$\\Ubuntu-22.04-RAG\\root\\run\\sglang-qwen38.pid' },
@@ -10,8 +11,12 @@ const MODELS = {
   glm53flash: { label: 'GLM-5.3-Flash / Project Maya Maya-XS 128K (Vision なし)', port: 8080, api: 'maya', inferenceModel: 'glm-5.3-flash', contextWindow: 131072, vision: false, start: 'Start-Maya-Managed.ps1', stop: 'Stop-Maya-Managed.ps1', pidFile: require('node:path').join(__dirname, 'data', 'maya-managed.pid') },
   glm53flashvision: { label: 'GLM-5.3-Flash / Project Maya Maya-XS 128K (Vision あり)', port: 8080, api: 'maya', inferenceModel: 'glm-5.3-flash', contextWindow: 131072, vision: true, start: 'Start-Maya-Managed.ps1', stop: 'Stop-Maya-Managed.ps1', pidFile: require('node:path').join(__dirname, 'data', 'maya-managed.pid') },
   deepseekflashvision: { label: 'DeepSeek-V4.1-Flash / Project Maya Maya-XS 64K (Vision あり)', port: 8080, api: 'maya', inferenceModel: 'deepseek-v4.1-flash', contextWindow: 65536, vision: true, start: 'Start-DeepSeek-Managed.ps1', stop: 'Stop-DeepSeek-Managed.ps1', pidFile: require('node:path').join(__dirname, 'data', 'deepseek-managed.pid') },
-  strata128k: { label: 'Qwen3.8-Flash-Next / Strata 128K (Vision なし)', port: 18082, vision: false, start: 'Start-Strata-Managed.ps1', stop: 'Stop-Strata-Managed.ps1', pidFile: require('node:path').join(__dirname, 'data', 'strata-managed.pid') },
-  strata128kvision: { label: 'Qwen3.8-Flash-Next / Strata 128K (Vision あり)', port: 18082, vision: true, start: 'Start-Strata-Vision-Managed.ps1', stop: 'Stop-Strata-Managed.ps1', pidFile: require('node:path').join(__dirname, 'data', 'strata-managed.pid') }
+  minimaxflash: { label: 'MiniMax-M3.1-Flash / Project Maya Maya-XS 32K (Vision あり)', port: 8080, api: 'maya', inferenceModel: 'minimax-m3.1-flash', contextWindow: 32768, vision: true, start: 'Start-Maya-Extra-Managed.ps1', stop: 'Stop-Maya-Extra-Managed.ps1', pidFile: require('node:path').join(__dirname, 'data', 'maya-extra-managed.pid') },
+  inkling2small: { label: 'Inkling 2 Small / Project Maya Maya-IK2 32K (Vision あり; hardware blocked)', port: 8080, api: 'maya', inferenceModel: 'inkling-2-small', contextWindow: 32768, vision: true, start: 'Start-Maya-Extra-Managed.ps1', stop: 'Stop-Maya-Extra-Managed.ps1', pidFile: require('node:path').join(__dirname, 'data', 'maya-extra-managed.pid'), experimental: true },
+  strata128k: { label: 'Qwen3.8-Flash-Next / Strata 128K (Vision なし)', port: 18082, vision: false, quantSelector: true, start: 'Start-Strata-Managed.ps1', stop: 'Stop-Strata-Managed.ps1', pidFile: require('node:path').join(__dirname, 'data', 'strata-managed.pid') },
+  strata128kvision: { label: 'Qwen3.8-Flash-Next / Strata 128K (Vision あり)', port: 18082, vision: true, quantSelector: true, start: 'Start-Strata-Vision-Managed.ps1', stop: 'Stop-Strata-Managed.ps1', pidFile: require('node:path').join(__dirname, 'data', 'strata-managed.pid') },
+  strata128kuncensored: { label: 'Qwen3.8-Flash-Next Uncensored / OrcaRouter IQ3_XXS 32K', port: 18082, vision: false, contextWindow: 32768, inferenceModel: 'orcarouter-qwen3.8-flash-next-uncensored-iq3_xxs', minFreeMiB: 22000, orca: true, start: 'Start-Strata-Uncensored-Managed.ps1', stop: 'Stop-Strata-Managed.ps1', pidFile: require('node:path').join(__dirname, 'data', 'strata-managed.pid') },
+  strata128kuncensoredvision: { label: 'Qwen3.8-Flash-Next Uncensored / OrcaRouter IQ3_XXS 128K (Vision)', port: 18082, vision: true, contextWindow: 131072, inferenceModel: 'orcarouter-qwen3.8-flash-next-uncensored-iq3_xxs', minFreeMiB: 22000, orca: true, orcaVision: true, start: 'Start-Strata-Uncensored-Vision-Managed.ps1', stop: 'Stop-Strata-Managed.ps1', pidFile: require('node:path').join(__dirname, 'data', 'strata-managed.pid') }
 };
 
 function runScript(script, args = []) {
@@ -21,7 +26,7 @@ function runScript(script, args = []) {
   }));
 }
 
-function createSglangServiceManager({ scriptsDir, stateFile, checkOllamaGpu = async () => {}, getStrataQuant = () => ({ selected: 'IQ2_XS', prepared: false }), getMayaSettings = () => ({ prepared: false }), getDeepSeekSettings = () => ({ prepared: false }), log = () => {}, onActivityChange = () => {} }) {
+function createSglangServiceManager({ scriptsDir, stateFile, checkOllamaGpu = async () => {}, readGpuStatus = getGpuStatus, getStrataQuant = () => ({ selected: 'IQ2_XS', prepared: false }), getOrcaSettings = () => ({ prepared: false }), getMayaSettings = () => ({ prepared: false }), getDeepSeekSettings = () => ({ prepared: false }), getMayaExtraSettings = () => ({}), log = () => {}, onActivityChange = () => {} }) {
   let state = { holdUntil: null, operation: 'idle', selected: null, startedAt: null, lastError: null };
   let timer = null;
   let serial = Promise.resolve();
@@ -51,7 +56,7 @@ function createSglangServiceManager({ scriptsDir, stateFile, checkOllamaGpu = as
       const status = await response.json();
       if (model.api === 'maya') return status.status === 'ok' && status.model === model.inferenceModel && Number(status.max_context) === model.contextWindow && status.images === model.vision;
       if (model.vision === undefined) return true;
-      return status.loaded === true && status.context?.max_positions === 131072 &&
+      return status.loaded === true && (!model.inferenceModel || status.model === model.inferenceModel) && status.context?.max_positions === (model.contextWindow || 131072) &&
         status.vision?.enabled === model.vision && (!model.vision || status.vision?.available === true);
     } catch { return false; }
   };
@@ -59,9 +64,17 @@ function createSglangServiceManager({ scriptsDir, stateFile, checkOllamaGpu = as
   async function status() {
     const maya = getMayaSettings();
     const deepseek = getDeepSeekSettings();
+    const mayaExtra = getMayaExtraSettings();
+    const orca = getOrcaSettings();
     const models = await Promise.all(Object.entries(MODELS).map(async ([id, model]) => ({ id, label: model.label, port: model.port,
       running: await health(model), ...(id === 'glm53flash' || id === 'glm53flashvision' ? { prepared: Boolean(maya.variants ? maya.variants[id]?.prepared : maya.prepared) } : {}),
-      ...(id === 'deepseekflashvision' ? { prepared: Boolean(deepseek.prepared) } : {}) })));
+      ...(id === 'deepseekflashvision' ? { prepared: Boolean(deepseek.prepared) } : {}),
+      ...(id === 'minimaxflash' ? { prepared: Boolean(mayaExtra.minimaxmayaXS?.prepared) } : {}),
+      ...(id === 'inkling2small' ? { prepared: Boolean(mayaExtra.inkling2small?.prepared), experimental: true, compatible: Boolean(mayaExtra.inkling2small?.compatible), reason: mayaExtra.inkling2small?.reason } : {}),
+      ...(id === 'minimaxflash' ? { compatible: true, reason: '32K contextで準備済みです。全重みはRAM+VRAMに収まらず、SSD読み込みで低速になる可能性があります' } : {}),
+      ...(model.orca ? { prepared: Boolean(model.orcaVision ? orca.vision_prepared : orca.prepared),
+        compatible: Boolean(model.orcaVision ? orca.vision_memory_gate_passed : orca.memory_gate_passed),
+        ...((model.orcaVision ? orca.vision_memory_reason : orca.memory_reason) ? { reason: model.orcaVision ? orca.vision_memory_reason : orca.memory_reason } : {}) } : {}) })));
     const selected = models.find((model) => model.id === state.selected);
     if (state.operation === 'starting' && selected?.running) {
       state.operation = 'running'; state.lastError = null; save();
@@ -117,6 +130,14 @@ function createSglangServiceManager({ scriptsDir, stateFile, checkOllamaGpu = as
       const current = await status();
       if (state.operation === 'running' && state.selected === id && current.models.find((model) => model.id === id)?.running) return current;
       await checkOllamaGpu();
+      if (MODELS[id].minFreeMiB) {
+        const cards = await readGpuStatus();
+        if (!cards?.length || cards.some((card) => card.freeMiB < MODELS[id].minFreeMiB))
+          throw new Error(`GPU needs at least ${MODELS[id].minFreeMiB} MiB free for ${MODELS[id].label}`);
+      }
+      if (MODELS[id].orcaVision && !getOrcaSettings().vision_memory_gate_passed)
+        throw Object.assign(new Error(getOrcaSettings().vision_memory_reason || 'OrcaRouter IQ3_XXS Vision needs at least 52 GiB free RAM.'),
+          { code: 'INSUFFICIENT_MEMORY', status: 409 });
       // Only call stop scripts for services confirmed running. Calling every
       // WSL stop script can fail when its distro is unavailable, even though
       // that service is already stopped, and would prevent Strata from starting.
@@ -134,12 +155,18 @@ function createSglangServiceManager({ scriptsDir, stateFile, checkOllamaGpu = as
         if (id === 'qwen38' || id === 'qwen3coder')
           await runScript(require('node:path').join(scriptsDir, 'sync-sglang-portproxy.ps1'));
         const scriptArgs = [];
-        if (MODELS[id].vision !== undefined && id.startsWith('strata')) {
+        if (MODELS[id].quantSelector) {
           const quant = getStrataQuant();
           if (!['IQ2_XS', 'IQ3_XXS'].includes(quant.selected)) throw new Error(`Unsupported Strata quantization: ${quant.selected}`);
           if (quant.selected === 'IQ3_XXS' && !quant.prepared) throw new Error('IQ3_XXS is selected but not prepared');
           scriptArgs.push('-Quant', quant.selected);
         }
+        if (MODELS[id].orca && !(MODELS[id].orcaVision ? getOrcaSettings().vision_prepared : getOrcaSettings().prepared))
+          throw new Error(`${MODELS[id].label} is not prepared. Use the OrcaRouter setup button first.`);
+        if (id === 'minimaxflash' && !getMayaExtraSettings().minimaxmayaXS?.prepared)
+          throw new Error(`${MODELS[id].label} is not prepared. Use the Maya MiniMax setup button first.`);
+        if (id === 'inkling2small' && !getMayaExtraSettings().inkling2small?.compatible)
+          throw new Error(getMayaExtraSettings().inkling2small?.reason || 'Inkling 2 Small does not fit this PC.');
         if (id === 'glm53flash' || id === 'glm53flashvision') {
           if (!getMayaSettings().variants?.[id]?.prepared)
             throw new Error(`${MODELS[id].label} is not prepared. Use the Project Maya setup button first.`);
@@ -147,6 +174,11 @@ function createSglangServiceManager({ scriptsDir, stateFile, checkOllamaGpu = as
         }
         if (id === 'deepseekflashvision' && !getDeepSeekSettings().prepared)
           throw new Error(`${MODELS[id].label} is not prepared. Complete the Project Maya DeepSeek setup first.`);
+        if (id === 'minimaxflash' && !getMayaExtraSettings().minimaxmayaXS?.prepared)
+          throw new Error(`${MODELS[id].label} is not prepared. Use the Maya MiniMax setup button first.`);
+        if (id === 'inkling2small' && !getMayaExtraSettings().inkling2small?.runtime_supported)
+          throw new Error('Inkling 2 Small requires an updated Project Maya release.');
+        if (id === 'minimaxflash') scriptArgs.push('-Model', id);
         await runScript(require('node:path').join(scriptsDir, MODELS[id].start), scriptArgs);
       }
       catch (error) { state.operation = 'failed'; state.lastError = error.message; save(); await reportActivity(false); throw error; }

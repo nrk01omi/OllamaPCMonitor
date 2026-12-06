@@ -11,7 +11,7 @@ Results: docs/strata-bench-<date>.json and .md
 import argparse, ctypes, json, subprocess, sys, threading, time, urllib.request, datetime, statistics
 from pathlib import Path
 
-STRATA = Path(r"C:\Apps\Strata")
+STRATA = Path(r"C:\Apps\Strata\terminal")
 PY = STRATA / ".venv" / "Scripts" / "python.exe"
 DATA = r"D:\Strata-data"
 MODEL, FAMILY = "IQ2_XS", "qwen"

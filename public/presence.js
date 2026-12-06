@@ -67,6 +67,7 @@
   let gpuServices = null;
   let sglangServices = null;
   let mayaSettings = null;
+  let mayaExtraSettings = null;
   let strataQuant = null;
   let strataQuantDirty = false;
   let unreachable = false;
@@ -178,6 +179,14 @@
     $('strata-quant-select').addEventListener('change', () => { strataQuantDirty = true; });
   }
 
+  function createStrataUncensoredPanel() {
+    const panel = document.createElement('section');
+    panel.className = 'agent-services-card';
+    panel.innerHTML = '<div class="agent-services-title"><span>Qwen3.8-Flash-Next Uncensored / OrcaRouter</span><small id="strata-uncensored-note">状態を確認中</small></div><div class="quant-controls"><button type="button" id="strata-uncensored-setup">IQ3_XXSを準備（約85.2GB）</button><a href="https://huggingface.co/orcarouter/Qwen3.8-Flash-Next-Uncensored-GGUF" target="_blank" rel="noopener">HFで利用許可を確認</a></div><small id="strata-uncensored-output"></small>';
+    $('strata-quant-select').closest('section').after(panel);
+    $('strata-uncensored-setup').addEventListener('click', prepareStrataUncensored);
+  }
+
   function createMayaSetupPanel() {
     const panel = document.createElement('section');
     panel.className = 'agent-services-card';
@@ -185,6 +194,12 @@
     $('sglang-list').closest('section').after(panel);
     $('maya-setup').addEventListener('click', prepareMaya);
     $('maya-vision-setup').addEventListener('click', prepareMayaVision);
+    const extras = document.createElement('section');
+    extras.className = 'agent-services-card';
+    extras.innerHTML = '<div class="agent-services-title"><span>Project Maya / MiniMax・Inkling 2 Small</span><small id="maya-extra-note">状態確認中</small></div><div class="quant-controls"><button type="button" id="maya-minimax-setup">MiniMax 準備</button><button type="button" id="maya-inkling-setup">Inkling 2 Small 準備</button></div><small id="maya-extra-output"></small>';
+    $('maya-setup').closest('section').after(extras);
+    $('maya-minimax-setup').addEventListener('click', () => prepareMayaExtra('minimaxmayaXS'));
+    $('maya-inkling-setup').addEventListener('click', () => prepareMayaExtra('inkling2small'));
   }
 
   async function refreshMaya() {
@@ -238,6 +253,44 @@
     }
   }
 
+  async function refreshMayaExtra() {
+    try {
+      const response = await fetch('/monitor/api/maya/extra', { cache: 'no-store' });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      mayaExtraSettings = await response.json();
+      if (!$('maya-minimax-setup')) return;
+      const mini = mayaExtraSettings.minimaxmayaXS || {};
+      const ink = mayaExtraSettings.inkling2small || {};
+      const miniState = mini.setup || {};
+      const inkState = ink.setup || {};
+      $('maya-minimax-setup').textContent = mini.prepared ? 'MiniMax 準備完了' : miniState.state === 'running' ? 'MiniMax 準備中' : 'MiniMax 準備';
+      $('maya-minimax-setup').disabled = busy || miniState.state === 'running' || mini.prepared || !mini.model_downloaded;
+      $('maya-inkling-setup').textContent = ink.prepared ? 'Inkling 準備完了' : inkState.state === 'running' ? 'Inkling 準備中' : 'Inkling 2 Small 準備';
+      $('maya-inkling-setup').disabled = busy || inkState.state === 'running' || ink.prepared || !ink.model_downloaded || !ink.runtime_supported || ink.compatible === false;
+      $('maya-extra-note').textContent = mini.prepared ? 'MiniMax 準備済み' : mini.model_downloaded ? 'MiniMax 重み取得済み・実行準備が必要' : 'MiniMax 重み取得中または未取得';
+      $('maya-extra-output').textContent = !ink.runtime_supported
+        ? 'Inkling 2 Small は Maya 1.1.86 以降が必要です。現在の Maya を更新してから準備できます。'
+        : ink.compatible === false ? (ink.reason || 'このPCではInkling 2 Smallを準備できません。')
+        : ink.prepared ? 'Inkling 2 Small 準備済み'
+          : ink.model_downloaded ? 'Inkling の重み取得済み・実行準備が必要'
+            : 'このPCのRAM+VRAMは約94GBです。MiniMax XSは約100GB、Inkling Smallは約130GB以上必要なため、準備後も起動できない可能性があります。';
+    } catch { /* monitor may be restarting */ }
+  }
+
+  async function prepareMayaExtra(model) {
+    const button = model === 'minimaxmayaXS' ? $('maya-minimax-setup') : $('maya-inkling-setup');
+    button.disabled = true;
+    try {
+      const response = await fetch('/monitor/api/maya/extra/setup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+      $('pr-message').className = 'pr-message'; $('pr-message').textContent = 'Project Maya モデルの準備を開始しました';
+      await refreshMayaExtra();
+    } catch (error) {
+      button.disabled = false; $('pr-message').className = 'pr-message err'; $('pr-message').textContent = error.message;
+    }
+  }
+
   async function refreshStrataQuant() {
     try {
       const response = await fetch('/monitor/api/strata-quant', { cache: 'no-store' });
@@ -251,6 +304,41 @@
       $('strata-quant-setup').disabled = setup.state === 'running' || strataQuant.prepared;
       $('strata-quant-output').textContent = setup.output ? setup.output.split('\n').filter(Boolean).slice(-2).join(' / ') : '外部APIのモデルIDは従来どおり。量子化は次回のセッション起動から反映されます。';
     } catch { /* monitor may be restarting */ }
+  }
+
+  async function refreshStrataUncensored() {
+    try {
+      const response = await fetch('/monitor/api/strata-uncensored', { cache: 'no-store' });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const settings = await response.json();
+      if (!$('strata-uncensored-setup')) createStrataUncensoredPanel();
+      const setup = settings.setup || {};
+      const downloaded = Number(settings.downloaded_bytes || 0);
+      const expected = Number(settings.expected_bytes || 85202668032);
+      $('strata-uncensored-note').textContent = setup.state === 'running' ? '重み取得・Strata pack変換中'
+        : setup.state === 'failed' ? `準備失敗: ${setup.error}`
+          : settings.prepared ? `準備完了・IQ3_XXS / 32K${settings.vision_prepared ? ' / テキスト・Vision 128K' : ' / テキストのみ'}${settings.vision_memory_gate_passed ? '' : ` / Vision起動保留: 空きRAM ${settings.free_ram_gib}/${settings.min_free_ram_gib} GiB`}`
+            : downloaded > 0 ? `モデル取得済み ${(downloaded / 1e9).toFixed(1)} / ${(expected / 1e9).toFixed(1)} GB`
+              : '未準備・HFの利用許可が必要';
+      $('strata-uncensored-setup').textContent = settings.prepared ? '準備完了' : setup.state === 'running' ? '準備中' : 'IQ3_XXSを準備（約85.2GB）';
+      $('strata-uncensored-setup').disabled = busy || setup.state === 'running' || settings.prepared;
+      $('strata-uncensored-output').textContent = setup.output ? setup.output.split('\n').filter(Boolean).slice(-2).join(' / ')
+        : '外部APIのモデルID: strata128kuncensored。32K。Vision版は別モデル項目として選べます。HFリポジトリの利用許可とログインが必要です。';
+    } catch { /* monitor may be restarting */ }
+  }
+
+  async function prepareStrataUncensored() {
+    $('strata-uncensored-setup').disabled = true;
+    try {
+      const response = await fetch('/monitor/api/strata-uncensored/setup', { method: 'POST' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+      $('pr-message').className = 'pr-message'; $('pr-message').textContent = 'OrcaRouter Uncensored IQ3_XXS の準備を開始しました';
+      await refreshStrataUncensored();
+    } catch (error) {
+      $('strata-uncensored-setup').disabled = false;
+      $('pr-message').className = 'pr-message err'; $('pr-message').textContent = error.message;
+    }
   }
 
   async function saveStrataQuant() {
@@ -294,7 +382,7 @@
     if (!starting) return;
     const elapsed = Math.max(0, Math.floor((Date.now() - Date.parse(sglangServices.startedAt || Date.now())) / 1000));
     $('sglang-modal-detail').textContent = `${sglangServices.selected || '大型 LLM'} を起動中（${elapsed} 秒）。完了まで操作しないでください。`;
-    const steps = sglangServices.selected === 'onejev9b' ? ['GPU 解放を確認', 'WSL2 / Flide プロセスを開始', 'モデル重みをロード（fp8）', '判定の応答を確認'] : sglangServices.selected === 'deepseekflashvision' ? ['GPU 解放を確認', 'Project Maya DS4エンジンを開始', 'Maya-XS重みをロード', 'Vision / 64K APIの起動を確認'] : sglangServices.selected?.startsWith('glm53flash') ? ['GPU 解放を確認', 'Project Maya エンジンを開始', 'Maya-XS 重みをロード', '128K API の起動を確認'] : sglangServices.selected?.startsWith('strata128k') ? ['GPU 解放を確認', 'Strata プロセスを開始', '128K 設定を確認', 'モデル重みをロード', 'API の起動を確認'] : ['GPU 解放を確認', 'WSL2 / SGLang プロセスを開始', 'モデル重みをロード', 'NVFP4 カーネルを準備', 'API の起動を確認'];
+    const steps = sglangServices.selected === 'onejev9b' ? ['GPU 解放を確認', 'WSL2 / Flide プロセスを開始', 'モデル重みをロード（fp8）', '判定の応答を確認'] : sglangServices.selected === 'deepseekflashvision' ? ['GPU 解放を確認', 'Project Maya DS4エンジンを開始', 'Maya-XS重みをロード', 'Vision / 64K APIの起動を確認'] : sglangServices.selected?.startsWith('glm53flash') ? ['GPU 解放を確認', 'Project Maya エンジンを開始', 'Maya-XS 重みをロード', '128K API の起動を確認'] : sglangServices.selected === 'strata128kuncensored' ? ['GPU 解放を確認', 'Strata OrcaRouterエンジンを開始', '32K IQ3_XXSをロード', 'API の起動を確認'] : sglangServices.selected?.startsWith('strata128k') ? ['GPU 解放を確認', 'Strata プロセスを開始', '128K 設定を確認', 'モデル重みをロード', 'API の起動を確認'] : ['GPU 解放を確認', 'WSL2 / SGLang プロセスを開始', 'モデル重みをロード', 'NVFP4 カーネルを準備', 'API の起動を確認'];
     const active = elapsed < 8 ? 1 : elapsed < 45 ? 2 : elapsed < 180 ? 3 : 4;
     $('sglang-modal-flow').replaceChildren(...steps.map((label, index) => {
       const item = document.createElement('li'); item.className = index < active ? 'done' : index === active ? 'active' : ''; item.textContent = label; return item;
@@ -317,11 +405,11 @@
       const item = document.createElement('div');
       item.className = `agent-service ${model.running ? 'running' : 'stopped'}`;
       const name = document.createElement('b'); name.textContent = model.label;
-      const needsPrepare = (model.id === 'glm53flash' || model.id === 'glm53flashvision' || model.id === 'deepseekflashvision') && !model.prepared;
-      const status = document.createElement('small'); status.textContent = `${model.running ? '起動中' : '停止中'}${needsPrepare ? ' / 初回準備が必要' : ''} / :${model.port}`;
+      const needsPrepare = (model.id === 'glm53flash' || model.id === 'glm53flashvision' || model.id === 'deepseekflashvision' || model.id === 'strata128kuncensored' || model.id === 'strata128kuncensoredvision' || model.id === 'minimaxflash' || model.id === 'inkling2small') && !model.prepared;
+      const status = document.createElement('small'); status.textContent = `${model.running ? '起動中' : '停止中'}${needsPrepare ? ' / 初回準備が必要' : ''}${model.reason ? ` / ${model.reason}` : ''} / :${model.port}`;
       const button = document.createElement('button');
       button.type = 'button'; button.className = 'sglang-toggle'; button.textContent = model.running ? '停止' : '起動';
-      button.disabled = busy || starting || !enabled || (needsPrepare && !model.running);
+      button.disabled = busy || starting || !enabled || (needsPrepare && !model.running) || (model.compatible === false && !model.running);
       button.addEventListener('click', () => setSglangModel(model.running ? null : model.id));
       item.append(name, status, button); list.append(item);
     }
@@ -423,7 +511,9 @@
     renderGpuServices();
     renderSglangServices();
     await refreshMaya();
+    await refreshMayaExtra();
     await refreshStrataQuant();
+    await refreshStrataUncensored();
     renderSglangStartModal();
   }
 

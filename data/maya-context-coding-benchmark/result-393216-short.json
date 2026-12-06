@@ -1,0 +1,51 @@
+{
+  "context": 393216,
+  "mode": "short",
+  "started_utc": "2026-11-21T05:09:00.001813+00:00",
+  "finished_utc": "2026-11-21T05:09:18.180941+00:00",
+  "prompt_content_tokens": 208,
+  "rendered_prompt_tokens": 220,
+  "context_reported_by_tokenizer": 393216,
+  "max_tokens": 384,
+  "wall_seconds": 18.179,
+  "ok": true,
+  "error": null,
+  "response": {
+    "id": "chatcmpl-63c9c9bc11c548a8923c4c74",
+    "object": "chat.completion",
+    "created": 1795237741,
+    "model": "glm-5.3-flash",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "```python\nfrom datetime import datetime, timezone\nfrom email.utils import parsedate_to_datetime\n\nMAX_RETRY_DELAY_SECONDS = 900\n\ndef parse_retry_after(value, now=None):\n    if not isinstance(value, str):\n        return None\n    s = value.strip()\n    if not s:\n        return None\n    if s.isdigit():\n        return min(int(s), MAX_RETRY_DELAY_SECONDS)\n    try:\n        dt = parsedate_to_datetime(s)\n    except (TypeError, ValueError):\n        return None\n    if dt is None:\n        return None\n    if now is None:\n        now = datetime.now(timezone.utc)\n    if now.tzinfo is None:\n        now = now.replace(tzinfo=timezone.utc)\n    diff = (now - dt).total_seconds()\n    if diff <= 0:\n        return 0\n    return min(int(diff) + (1 if diff % 1 else 0), MAX_RETRY_DELAY_SECONDS)\n```",
+          "reasoning_content": "Implement parse."
+        },
+        "finish_reason": "stop"
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 220,
+      "completion_tokens": 200,
+      "total_tokens": 420,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "timings": {
+      "cache_n": 0,
+      "prompt_n": 220,
+      "prompt_ms": 3914.9,
+      "prompt_per_token_ms": 17.795,
+      "prompt_per_second": 56.2,
+      "predicted_n": 200,
+      "predicted_ms": 13009.2,
+      "predicted_per_token_ms": 65.046,
+      "predicted_per_second": 15.4,
+      "draft_n": 0,
+      "draft_n_accepted": 0
+    }
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "context": 524288,
+  "mode": "short",
+  "started_utc": "2026-11-21T05:14:23.129618+00:00",
+  "finished_utc": "2026-11-21T05:14:40.851216+00:00",
+  "prompt_content_tokens": 208,
+  "rendered_prompt_tokens": 220,
+  "context_reported_by_tokenizer": 524288,
+  "max_tokens": 384,
+  "wall_seconds": 17.723,
+  "ok": true,
+  "error": null,
+  "response": {
+    "id": "chatcmpl-132e53f438a240dfa7ec5b3b",
+    "object": "chat.completion",
+    "created": 1795238064,
+    "model": "glm-5.3-flash",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "```python\nfrom datetime import datetime, timezone\nfrom email.utils import parsedate_to_datetime\n\ndef parse_retry_after(value, now=None):\n    if not isinstance(value, str):\n        return None\n    v = value.strip()\n    if not v:\n        return None\n    if v.isdigit():\n        return min(int(v), 900)\n    try:\n        dt = parsedate_to_datetime(v)\n    except (TypeError, ValueError):\n        return None\n    if dt is None:\n        return None\n    if now is None:\n        now = datetime.now(timezone.utc)\n    if now.tzinfo is None:\n        now = now.replace(tzinfo=timezone.utc)\n    diff = (dt - now).total_seconds()\n    if diff <= 0:\n        return 0\n    return min(int(diff) + (1 if diff % 1 else 0), 900)\n```",
+          "reasoning_content": "Implement."
+        },
+        "finish_reason": "stop"
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 220,
+      "completion_tokens": 187,
+      "total_tokens": 407,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "timings": {
+      "cache_n": 0,
+      "prompt_n": 220,
+      "prompt_ms": 4049.4,
+      "prompt_per_token_ms": 18.406,
+      "prompt_per_second": 54.3,
+      "predicted_n": 187,
+      "predicted_ms": 12395.3,
+      "predicted_per_token_ms": 66.285,
+      "predicted_per_second": 15.1,
+      "draft_n": 0,
+      "draft_n_accepted": 0
+    }
+  }
+}

@@ -5,11 +5,15 @@ const http = require('node:http');
 const BACKENDS = {
   strata128k: { port: 18082, model: 'qwen3.8-flash-next-iq2_xs' },
   strata128kvision: { port: 18082, model: 'qwen3.8-flash-next-iq2_xs' },
+  strata128kuncensored: { port: 18082, model: 'orcarouter-qwen3.8-flash-next-uncensored-iq3_xxs' },
+  strata128kuncensoredvision: { port: 18082, model: 'orcarouter-qwen3.8-flash-next-uncensored-iq3_xxs' },
   qwen38: { port: 30000, model: 'qwen3.8-27b' },
   qwen3coder: { port: 30001, model: 'qwen3-coder-30b' },
   glm53flash: { port: 8080, model: 'glm-5.3-flash' },
   glm53flashvision: { port: 8080, model: 'glm-5.3-flash' },
   deepseekflashvision: { port: 8080, model: 'deepseek-v4.1-flash' },
+  minimaxflash: { port: 8080, model: 'minimax-m3.1-flash' },
+  inkling2small: { port: 8080, model: 'inkling-2-small' },
   // Flide inside WSL2; reached through localhost forwarding like SGLang.
   onejev9b: { port: 8083, model: 'onejev1.6-9b' }
 };

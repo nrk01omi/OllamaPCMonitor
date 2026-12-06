@@ -1,0 +1,51 @@
+{
+  "context": 131072,
+  "mode": "coding",
+  "started_utc": "2026-11-21T04:49:40.687415+00:00",
+  "finished_utc": "2026-11-21T04:51:38.937584+00:00",
+  "prompt_content_tokens": 127926,
+  "rendered_prompt_tokens": 127938,
+  "context_reported_by_tokenizer": 131072,
+  "max_tokens": 768,
+  "wall_seconds": 118.259,
+  "ok": true,
+  "error": null,
+  "response": {
+    "id": "chatcmpl-1c65096f102c43d896da2679",
+    "object": "chat.completion",
+    "created": 1795236581,
+    "model": "glm-5.3-flash",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "```diff\ndiff --git a/lib/retry.py b/lib/retry.py\n--- a/lib/retry.py\n+++ b/lib/retry.py\n@@ -1,8 +1,44 @@\n-from datetime import datetime, timezone\n-from email.utils import parsedate_to_datetime\n+import math\n+import re\n+from datetime import datetime, timezone\n+from email.utils import parsedate_to_datetime\n+\n+MAX_RETRY_DELAY_SECONDS = 900\n+\n+_SECONDS_RE = re.compile(r\"^\\d+$\")\n+\n+\n+def parse_retry_after(value, now=None):\n+    \"\"\"Parse an HTTP Retry-After field into a clamped number of seconds.\n+\n+    Accepts a non-negative decimal integer of seconds or an RFC HTTP-date.\n+    Returns an integer clamped to [0, MAX_RETRY_DELAY_SECONDS], or None for\n+    missing, non-string, negative, or malformed values.\n+    \"\"\"\n+    if not isinstance(value, str):\n+        return None\n+\n+    value = value.strip()\n+    if not value:\n+        return None\n+\n+    if _SECONDS_RE.match(value):\n+        seconds = int(value)\n+    else:\n+        try:\n+            retry_date = parsedate_to_datetime(value)\n+        except (TypeError, ValueError):\n+            return None\n+\n+        if now is None:\n+            now = datetime.now(timezone.utc)\n+        elif now.tzinfo is None:\n+            # Treat a naive `now` as UTC.\n+            now = now.replace(tzinfo=timezone.utc)\n+\n+        delta = retry_date - now\n+        if delta.total_seconds() <= 0:\n+            seconds = 0\n+        else:\n+            # Round positive differences up so a future retry is never shortened.\n+            seconds = math.ceil(delta.total_seconds())\n+\n+    return max(0, min(seconds, MAX_RETRY_DELAY_SECONDS))\n```\n\n```diff\ndiff --git a/tests/test_retry.py b/tests/test_retry.py\n--- a/tests/test_retry.py\n+++ b/tests/test_retry.py\n@@ -0,1 @@\n+from datetime import datetime, timedelta, timezone\n+\n+from lib.retry import MAX_RETRY_DELAY_SECONDS, parse_retry_after\n+\n+\n+def test_seconds():\n+    assert parse_retry_after(\"120\") == 120\n+\n+\n+def test_whitespace():\n+    assert parse_retry_after(\"  30  \") == 30\n+\n+\n+def test_clamping():\n+    assert parse_retry_after(\"1000\") == MAX_RETRY_DELAY_SECONDS\n+    assert parse_retry_after(\"0\") == 0\n+\n+\n",
+          "reasoning_content": "The user wants a diff for lib/retry.py and tests/test_retry.py implementing parse_retry_after. The archived modules are irrelevant noise. Just produce the diff.\n\nImplement:\n- strip whitespace\n- if value is not str or None → None\n- try int(value) if digits (non-negative decimal integer); negative → None\n- else try parsedate_to_datetime; if fails → None\n- date diff: ceil to next whole second; naive now treated as UTC; compare aware/naive carefully. parsedate_to_datetime returns aware datetime (UTC). If now naive, treat as UTC by attaching UTC.\n- clamp [0, 900].\n\nHandle: seconds value must be non-negative decimal integer — reject \"+5\"? RFC says non-negative decimal integer; \"+5\" malformed → None. Use regex ^\\d+$ after strip.\n\nCeil: delta = retry_date - now_utc; if delta <= 0 → 0; else seconds = int(delta) + (1 if delta > int(delta) else 0)? Actually ceil: math.ceil(delta.total_seconds()).\n\nWrite diff."
+        },
+        "finish_reason": "length"
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 127938,
+      "completion_tokens": 768,
+      "total_tokens": 128706,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "timings": {
+      "cache_n": 0,
+      "prompt_n": 127938,
+      "prompt_ms": 69309.7,
+      "prompt_per_token_ms": 0.542,
+      "prompt_per_second": 1845.9,
+      "predicted_n": 768,
+      "predicted_ms": 47676.6,
+      "predicted_per_token_ms": 62.079,
+      "predicted_per_second": 16.1,
+      "draft_n": 0,
+      "draft_n_accepted": 0
+    }
+  }
+}
