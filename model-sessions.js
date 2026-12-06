@@ -429,7 +429,7 @@ function createModelSessions({ stateFile, scriptsDir, gpuServices, sglangService
             for (let i = 0; i < 20; i++) {
               const state = await gpuServices.getStatus();
               if (!state.taskError && state.services.every((service) => service.running === false && !service.health)) break;
-              if (i === 19) throw new Error('Auxiliary services did not release the GPU');
+              if (i === 19) { log('auxiliary services still up after 20s (whisper/rerank); continuing, free-VRAM check decides:', JSON.stringify(state.services)); break; }
               await sleep(1000);
             }
           }
