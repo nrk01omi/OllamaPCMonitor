@@ -26,6 +26,11 @@ function json(res, status, body) {
 }
 
 function createInferenceGateway({ modelSessions, sglangServices, controlPort = 11502, backends = BACKENDS, q2Mode = false, prepareQ2 = async () => {} }) {
+  // Strata's served model name depends on the quant chosen on this PC, so ask the session catalog.
+  const servedModelFor = (id, backend) => {
+    try { return modelSessions?.models?.().data?.find((m) => m.id === id)?.inference_model || backend.model; }
+    catch { return backend.model; }
+  };
   let q2Startup = null;
   async function ensureQ2Ready() {
     if (modelSessions.activeModel() === 'qfnq2') return;
@@ -90,9 +95,10 @@ function createInferenceGateway({ modelSessions, sglangServices, controlPort = 1
         let payload;
         try { payload = JSON.parse(body.toString('utf8')); }
         catch { return json(res, 400, { error: { code: 'bad_request', message: 'Invalid JSON' } }); }
-        if (payload.model && payload.model !== selected && payload.model !== backend.model)
+        const servedModel = servedModelFor(selected, backend);
+        if (payload.model && payload.model !== selected && payload.model !== servedModel)
           return json(res, 409, { error: { code: 'model_mismatch', message: `Active model is ${selected}` } });
-        if (payload.model) payload.model = backend.model;
+        if (payload.model) payload.model = servedModel;
         body = Buffer.from(JSON.stringify(payload));
       }
       const headers = { ...req.headers, host: `127.0.0.1:${backend.port}`, 'content-length': body.length };

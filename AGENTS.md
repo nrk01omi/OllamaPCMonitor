@@ -19,6 +19,10 @@
 
 ## 進捗ログ
 
+### 2026-12-07
+- セッション開始直後に `/record-progress`。実装作業なし。未コミットは `data/strata-managed.pid`（未追跡）のみ。ollama-local MCP は ECONNREFUSED で未接続。
+- 残件は 2026-11-23 と同じ（OrcaRouter Uncensored は HF gated 承認・ログイン後に準備再実行、実機推論未実施）。
+
 ### 2026-11-21（CSV走行経路ビューア・コーディングエージェント比較）
 - 同じ実走行CSV（89,884データ行、GPS有効89,880・無効4）と共通仕様でGLM-5.3-Flash / DeepSeek-V4.1-Flash / Qwen3.8-Flash-Nextを比較。課題はスマホ向けCSV読込・lap選択・速度色分け経路表示の静的Webアプリ。
 - GLM: 67.7分、24ラウンド/32 tool calls。ブラウザテスト8回失敗。独立検証では21 lap・Canvas・統計・モバイル表示を確認したが、ヘッダーを行数に含め89,885/skip5と1行ずれ。

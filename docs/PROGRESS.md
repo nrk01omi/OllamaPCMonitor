@@ -153,3 +153,7 @@
 - 静的チェック（Node/PowerShell構文、`git diff --check`）成功。OPM再起動後の別経路API照合でカタログ表示、setup failed、モデルidle、18082閉、GPU使用67MiBを確認。
 - NKS work-holdは有効（期限 2026-11-23 16:38 JST）、presenceに`work_hold`、sleepGuard active/running。ユーザー指示により明示解除していない。
 - 変更は未コミット。既存のユーザー差分を含むため、コミット整理は別途必要。
+
+### 2026-12-07
+- セッション開始直後に `/record-progress`。実装作業なし。未コミットは `data/strata-managed.pid`（未追跡）のみ。ollama-local MCP は ECONNREFUSED で未接続。
+- 残件は 2026-11-23 と同じ（OrcaRouter Uncensored は HF gated 承認・ログイン後に準備再実行、実機推論未実施）。
