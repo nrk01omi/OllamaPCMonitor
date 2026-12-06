@@ -470,6 +470,7 @@ function createModelSessions({ stateFile, scriptsDir, gpuServices, sglangService
           }
           throw fault(500, 'ready_timeout', 'Model did not become ready before the startup deadline');
         } catch (error) {
+          log('session start failed:', input.model, error.code || 'start_failed', error.message);
           current.state = 'failed'; current.error = error.message; current.error_code = error.code || 'start_failed'; save();
           try { await cleanUp(); } catch (cleanupError) { log('failed start cleanup:', cleanupError.message); }
           current.state = 'failed'; current.error = error.message; current.error_code = error.code || 'start_failed'; save();
