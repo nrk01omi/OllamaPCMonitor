@@ -86,7 +86,7 @@ test('model catalog exposes all selectable variants while stopped', () => {
   assert.deepEqual([onejev.api, onejev.inference_port, onejev.inference_model, onejev.context_window],
     ['systemone', 8082, 'onejev1.6-9b', 16384]);
   assert.deepEqual(catalog.data.filter(({ id }) => id !== 'onejev9b').map(({ api, inference_port }) => [api, inference_port]),
-    [...Array(4).fill(['openai', 8082]), ...Array(3).fill(['maya', 8082]), ['strata-q2', 8082]]);
+    [...Array(4).fill(['openai', 8082]), ...Array(3).fill(['maya', 8082]), ['openai', 8082]]);
 });
 
 test('Qwen session selects SGLang launcher and reports the served model ID', async () => {

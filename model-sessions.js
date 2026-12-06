@@ -341,7 +341,7 @@ function createModelSessions({ stateFile, scriptsDir, gpuServices, sglangService
       name: variant.name, vision: variant.vision,
       context_window: variant.contextWindow,
       inference_model: id.startsWith('strata') ? (strataQuant === 'IQ3_XXS' ? MODEL_IQ3 : MODEL) : variant.inferenceModel,
-      api: apiOf(variant), inference_port: inferencePortOf(variant),
+      api: apiOf(variant) === 'strata-q2' ? 'openai' : apiOf(variant), inference_port: inferencePortOf(variant),
       session_state: current?.model === id ? current.state : 'idle',
       ready: current?.model === id && current.state === 'ready'
     })) };
