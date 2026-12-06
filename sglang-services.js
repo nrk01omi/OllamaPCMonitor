@@ -16,7 +16,8 @@ const MODELS = {
   strata128k: { label: 'Qwen3.8-Flash-Next / Strata 128K (Vision なし)', port: 18082, vision: false, quantSelector: true, start: 'Start-Strata-Managed.ps1', stop: 'Stop-Strata-Managed.ps1', pidFile: require('node:path').join(__dirname, 'data', 'strata-managed.pid') },
   strata128kvision: { label: 'Qwen3.8-Flash-Next / Strata 128K (Vision あり)', port: 18082, vision: true, quantSelector: true, start: 'Start-Strata-Vision-Managed.ps1', stop: 'Stop-Strata-Managed.ps1', pidFile: require('node:path').join(__dirname, 'data', 'strata-managed.pid') },
   strata128kuncensored: { label: 'Qwen3.8-Flash-Next Uncensored / OrcaRouter IQ3_XXS 32K', port: 18082, vision: false, contextWindow: 32768, inferenceModel: 'orcarouter-qwen3.8-flash-next-uncensored-iq3_xxs', minFreeMiB: 22000, orca: true, start: 'Start-Strata-Uncensored-Managed.ps1', stop: 'Stop-Strata-Managed.ps1', pidFile: require('node:path').join(__dirname, 'data', 'strata-managed.pid') },
-  strata128kuncensoredvision: { label: 'Qwen3.8-Flash-Next Uncensored / OrcaRouter IQ3_XXS 128K (Vision)', port: 18082, vision: true, contextWindow: 131072, inferenceModel: 'orcarouter-qwen3.8-flash-next-uncensored-iq3_xxs', minFreeMiB: 22000, orca: true, orcaVision: true, start: 'Start-Strata-Uncensored-Vision-Managed.ps1', stop: 'Stop-Strata-Managed.ps1', pidFile: require('node:path').join(__dirname, 'data', 'strata-managed.pid') }
+  strata128kuncensoredvision: { label: 'Qwen3.8-Flash-Next Uncensored / OrcaRouter IQ3_XXS 128K (Vision)', port: 18082, vision: true, contextWindow: 131072, inferenceModel: 'orcarouter-qwen3.8-flash-next-uncensored-iq3_xxs', minFreeMiB: 22000, orca: true, orcaVision: true, start: 'Start-Strata-Uncensored-Vision-Managed.ps1', stop: 'Stop-Strata-Managed.ps1', pidFile: require('node:path').join(__dirname, 'data', 'strata-managed.pid') },
+  qfnq2: { label: 'Qwen3.8-Flash-Next / Strata Q2_0 128K (3090)', port: 8080, api: 'strata-q2', inferenceModel: 'qwen3.8-flash-next-q2_0', contextWindow: 131072, start: 'Start-Strata-Q2-Managed.ps1', stop: 'Stop-Strata-Q2-Managed.ps1', pidFile: require('node:path').join(__dirname, 'data', 'strata-q2-managed.pid') }
 };
 
 function runScript(script, args = []) {
@@ -26,7 +27,7 @@ function runScript(script, args = []) {
   }));
 }
 
-function createSglangServiceManager({ scriptsDir, stateFile, checkOllamaGpu = async () => {}, readGpuStatus = getGpuStatus, getStrataQuant = () => ({ selected: 'IQ2_XS', prepared: false }), getOrcaSettings = () => ({ prepared: false }), getMayaSettings = () => ({ prepared: false }), getDeepSeekSettings = () => ({ prepared: false }), getMayaExtraSettings = () => ({}), log = () => {}, onActivityChange = () => {} }) {
+function createSglangServiceManager({ scriptsDir, stateFile, checkOllamaGpu = async () => {}, readGpuStatus = getGpuStatus, getStrataQuant = () => ({ selected: 'IQ2_XS', prepared: false }), getOrcaSettings = () => ({ prepared: false }), getMayaSettings = () => ({ prepared: false }), getDeepSeekSettings = () => ({ prepared: false }), getMayaExtraSettings = () => ({}), getInstallation = () => null, log = () => {}, onActivityChange = () => {} }) {
   let state = { holdUntil: null, operation: 'idle', selected: null, startedAt: null, lastError: null };
   let timer = null;
   let serial = Promise.resolve();
@@ -55,6 +56,7 @@ function createSglangServiceManager({ scriptsDir, stateFile, checkOllamaGpu = as
       if (!response.ok) return false;
       const status = await response.json();
       if (model.api === 'maya') return status.status === 'ok' && status.model === model.inferenceModel && Number(status.max_context) === model.contextWindow && status.images === model.vision;
+      if (model.api === 'strata-q2') return status.status === 'ok' && status.loaded === true && status.model === model.inferenceModel && Number(status.max_context) === model.contextWindow;
       if (model.vision === undefined) return true;
       return status.loaded === true && (!model.inferenceModel || status.model === model.inferenceModel) && status.context?.max_positions === (model.contextWindow || 131072) &&
         status.vision?.enabled === model.vision && (!model.vision || status.vision?.available === true);
@@ -66,7 +68,10 @@ function createSglangServiceManager({ scriptsDir, stateFile, checkOllamaGpu = as
     const deepseek = getDeepSeekSettings();
     const mayaExtra = getMayaExtraSettings();
     const orca = getOrcaSettings();
-    const models = await Promise.all(Object.entries(MODELS).map(async ([id, model]) => ({ id, label: model.label, port: model.port,
+    // Only models with files on this PC are listed; a running one stays listed so it can be stopped.
+    const installed = getInstallation();
+    const entries = Object.entries(MODELS).filter(([id]) => !installed || installed.variants[id]?.present || state.selected === id);
+    const models = await Promise.all(entries.map(async ([id, model]) => ({ id, label: model.label, port: model.port,
       running: await health(model), ...(id === 'glm53flash' || id === 'glm53flashvision' ? { prepared: Boolean(maya.variants ? maya.variants[id]?.prepared : maya.prepared) } : {}),
       ...(id === 'deepseekflashvision' ? { prepared: Boolean(deepseek.prepared) } : {}),
       ...(id === 'minimaxflash' ? { prepared: Boolean(mayaExtra.minimaxmayaXS?.prepared) } : {}),
@@ -74,7 +79,8 @@ function createSglangServiceManager({ scriptsDir, stateFile, checkOllamaGpu = as
       ...(id === 'minimaxflash' ? { compatible: true, reason: '32K contextで準備済みです。全重みはRAM+VRAMに収まらず、SSD読み込みで低速になる可能性があります' } : {}),
       ...(model.orca ? { prepared: Boolean(model.orcaVision ? orca.vision_prepared : orca.prepared),
         compatible: Boolean(model.orcaVision ? orca.vision_memory_gate_passed : orca.memory_gate_passed),
-        ...((model.orcaVision ? orca.vision_memory_reason : orca.memory_reason) ? { reason: model.orcaVision ? orca.vision_memory_reason : orca.memory_reason } : {}) } : {}) })));
+        ...((model.orcaVision ? orca.vision_memory_reason : orca.memory_reason) ? { reason: model.orcaVision ? orca.vision_memory_reason : orca.memory_reason } : {}) } : {}),
+      ...(installed?.variants[id] ? { prepared: installed.variants[id].prepared } : {}) })));
     const selected = models.find((model) => model.id === state.selected);
     if (state.operation === 'starting' && selected?.running) {
       state.operation = 'running'; state.lastError = null; save();
@@ -85,7 +91,8 @@ function createSglangServiceManager({ scriptsDir, stateFile, checkOllamaGpu = as
     }
     const active = state.operation === 'starting' || models.some((model) => model.running);
     reportActivity(active);
-    return { models, holdUntil: state.holdUntil, operation: state.operation, selected: state.selected, startedAt: state.startedAt, lastError: state.lastError, sleepBlocked: active };
+    return { models, holdUntil: state.holdUntil, operation: state.operation, selected: state.selected, startedAt: state.startedAt, lastError: state.lastError, sleepBlocked: active,
+      ...(installed ? { installed: { families: installed.families, strata_quants: installed.strata_quants } } : {}) };
   }
   async function stop(id) {
     const model = MODELS[id];
@@ -129,6 +136,9 @@ function createSglangServiceManager({ scriptsDir, stateFile, checkOllamaGpu = as
       }
       const current = await status();
       if (state.operation === 'running' && state.selected === id && current.models.find((model) => model.id === id)?.running) return current;
+      const installed = getInstallation();
+      if (installed && !installed.variants[id]?.prepared)
+        throw new Error(`${MODELS[id].label} is not ${installed.variants[id]?.present ? 'prepared' : 'installed'} on this PC`);
       await checkOllamaGpu();
       if (MODELS[id].minFreeMiB) {
         const cards = await readGpuStatus();

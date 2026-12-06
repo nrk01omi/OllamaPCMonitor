@@ -169,10 +169,33 @@
     $('agent-services-list').closest('section').after(panel);
   }
 
+  // Setup panels for model families that have no files on this PC go into a collapsed
+  // section, so the main view shows only what is installed here.
+  function familyPresent(name) {
+    const families = sglangServices && sglangServices.installed && sglangServices.installed.families;
+    return !families || families[name] !== false;
+  }
+
+  function placeSetupPanel(element, present) {
+    const section = element.closest('section');
+    let more = $('model-setup-more');
+    if (!more) {
+      more = document.createElement('details');
+      more.id = 'model-setup-more'; more.className = 'agent-services-card';
+      more.innerHTML = '<summary>このPCに未導入のモデル（準備ボタン）</summary>';
+      $('sglang-list').closest('section').after(more);
+    }
+    // Move only when the place changes: moving a panel every poll would steal focus from its controls.
+    if (present && (!section.dataset.placed || section.parentElement === more)) more.before(section);
+    else if (!present && section.parentElement !== more) more.append(section);
+    section.dataset.placed = '1';
+    more.hidden = !more.querySelector('section');
+  }
+
   function createStrataQuantPanel() {
     const panel = document.createElement('section');
     panel.className = 'agent-services-card';
-    panel.innerHTML = '<div class="agent-services-title"><span>Strata Qwen3.8 量子化</span><small id="strata-quant-note">状態を確認中</small></div><div class="quant-controls"><label>起動時の量子化 <select id="strata-quant-select"><option value="IQ2_XS">IQ2_XS（現行）</option><option value="IQ3_XXS">IQ3_XXS（3-bit級）</option></select></label><button type="button" id="strata-quant-save">設定を保存</button><button type="button" id="strata-quant-setup">IQ3_XXSを準備</button></div><small id="strata-quant-output"></small>';
+    panel.innerHTML = '<div class="agent-services-title"><span>Strata Qwen3.8 量子化</span><small id="strata-quant-note">状態を確認中</small></div><div class="quant-controls"><label id="strata-quant-choice">起動時の量子化 <select id="strata-quant-select"></select></label><button type="button" id="strata-quant-save">設定を保存</button><button type="button" id="strata-quant-setup">IQ3_XXSを準備</button></div><small id="strata-quant-output"></small>';
     $('sglang-list').closest('section').after(panel);
     $('strata-quant-save').addEventListener('click', saveStrataQuant);
     $('strata-quant-setup').addEventListener('click', prepareStrataIQ3);
@@ -208,6 +231,7 @@
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       mayaSettings = await response.json();
       if (!$('maya-setup')) createMayaSetupPanel();
+      placeSetupPanel($('maya-setup'), familyPresent('maya'));
       const setup = mayaSettings.setup || {};
       const visionSetup = mayaSettings.vision_setup || {};
       const textPrepared = mayaSettings.variants?.glm53flash?.prepared ?? mayaSettings.prepared;
@@ -259,6 +283,7 @@
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       mayaExtraSettings = await response.json();
       if (!$('maya-minimax-setup')) return;
+      placeSetupPanel($('maya-minimax-setup'), familyPresent('mayaExtra'));
       const mini = mayaExtraSettings.minimaxmayaXS || {};
       const ink = mayaExtraSettings.inkling2small || {};
       const miniState = mini.setup || {};
@@ -297,6 +322,17 @@
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       strataQuant = await response.json();
       if (!$('strata-quant-select')) createStrataQuantPanel();
+      placeSetupPanel($('strata-quant-select'), familyPresent('strata'));
+      // Offer only the quantizations installed here; with one or none there is nothing to choose.
+      const choices = strataQuant.choices || [];
+      const select = $('strata-quant-select');
+      if (select.dataset.choices !== choices.join()) {
+        const labels = { IQ2_XS: 'IQ2_XS（現行）', IQ3_XXS: 'IQ3_XXS（3-bit級）' };
+        select.replaceChildren(...choices.map((quant) => Object.assign(document.createElement('option'), { value: quant, textContent: labels[quant] || quant })));
+        select.dataset.choices = choices.join();
+      }
+      $('strata-quant-choice').hidden = choices.length <= 1;
+      $('strata-quant-save').hidden = choices.length <= 1;
       if (!strataQuantDirty && document.activeElement !== $('strata-quant-select'))
         $('strata-quant-select').value = strataQuant.selected;
       const setup = strataQuant.setup || {};
@@ -312,6 +348,7 @@
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const settings = await response.json();
       if (!$('strata-uncensored-setup')) createStrataUncensoredPanel();
+      placeSetupPanel($('strata-uncensored-setup'), familyPresent('orca'));
       const setup = settings.setup || {};
       const downloaded = Number(settings.downloaded_bytes || 0);
       const expected = Number(settings.expected_bytes || 85202668032);
@@ -405,7 +442,8 @@
       const item = document.createElement('div');
       item.className = `agent-service ${model.running ? 'running' : 'stopped'}`;
       const name = document.createElement('b'); name.textContent = model.label;
-      const needsPrepare = (model.id === 'glm53flash' || model.id === 'glm53flashvision' || model.id === 'deepseekflashvision' || model.id === 'strata128kuncensored' || model.id === 'strata128kuncensoredvision' || model.id === 'minimaxflash' || model.id === 'inkling2small') && !model.prepared;
+      // Only models installed on this PC are listed; one still being prepared cannot be started yet.
+      const needsPrepare = model.prepared === false;
       const status = document.createElement('small'); status.textContent = `${model.running ? '起動中' : '停止中'}${needsPrepare ? ' / 初回準備が必要' : ''}${model.reason ? ` / ${model.reason}` : ''} / :${model.port}`;
       const button = document.createElement('button');
       button.type = 'button'; button.className = 'sglang-toggle'; button.textContent = model.running ? '停止' : '起動';

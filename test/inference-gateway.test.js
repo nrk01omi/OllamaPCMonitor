@@ -60,6 +60,56 @@ test('gateway does not forward while a session is still starting', async (t) => 
   assert.equal((await response.json()).error.code, 'model_not_ready');
 });
 
+test('3090 Q2 model list advertises the on-demand model', async (t) => {
+  let running = false;
+  const gateway = createInferenceGateway({
+    modelSessions: { models: () => ({ object: 'list', data: [{ id: 'qfnq2', ready: false }] }),
+      activeModel: () => null, hasActive: () => false },
+    sglangServices: { status: async () => ({ selected: running ? 'qfnq2' : null,
+      models: [{ id: 'qfnq2', running }] }) },
+    q2Mode: true
+  });
+  const port = await listen(gateway);
+  t.after(() => gateway.close());
+  const base = `http://127.0.0.1:${port}`;
+  assert.equal((await fetch(`${base}/v1/models`)).status, 200);
+  running = true;
+  const response = await fetch(`${base}/v1/models`);
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()).data.map((item) => item.id), ['qwen3.8-flash-next-q2_0']);
+  assert.equal((await fetch(`${base}/control/v1/model-sessions`)).status, 404);
+});
+
+test('3090 Q2 starts one session for concurrent external inference requests', async (t) => {
+  let starts = 0;
+  let ready = false;
+  const backend = http.createServer(async (req, res) => {
+    for await (const _chunk of req) { /* drain */ }
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ model: 'qwen3.8-flash-next-q2_0' }));
+  });
+  const backendPort = await listen(backend);
+  t.after(() => backend.close());
+  const gateway = createInferenceGateway({ q2Mode: true,
+    modelSessions: {
+      activeModel: () => ready ? 'qfnq2' : null, hasActive: () => ready,
+      create: async () => { starts++; ready = true; return { session_id: 'q2-test' }; },
+      get: () => ({ state: 'ready' })
+    },
+    sglangServices: { status: async () => ({ selected: null, models: [{ id: 'qfnq2', running: false }] }) },
+    backends: { qfnq2: { port: backendPort, model: 'qwen3.8-flash-next-q2_0' } }
+  });
+  const port = await listen(gateway);
+  t.after(() => gateway.close());
+  const requests = Array.from({ length: 2 }, () => fetch(`http://127.0.0.1:${port}/v1/chat/completions`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ model: 'qwen3.8-flash-next-q2_0', messages: [] })
+  }));
+  const responses = await Promise.all(requests);
+  assert.deepEqual(responses.map((response) => response.status), [200, 200]);
+  assert.equal(starts, 1);
+});
+
 test('8082 gateway forwards model session control requests', async (t) => {
   const control = http.createServer(async (req, res) => {
     const chunks = [];

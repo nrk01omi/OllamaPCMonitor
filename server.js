@@ -12,7 +12,7 @@ const { createSleepGuard } = require('./sleep-guard');
 const { createModelSessions } = require('./model-sessions');
 const { createInferenceGateway } = require('./inference-gateway');
 const { createOllamaGpuCheck } = require('./ollama-gpu-check');
-const { spawn } = require('node:child_process');
+const { spawn, execFileSync } = require('node:child_process');
 const util = require('node:util');
 
 // Timestamp every emitted line because the scheduled task appends console output
@@ -92,9 +92,13 @@ const sglangServices = createSglangServiceManager({
   getMayaSettings: () => modelSessions ? modelSessions.mayaSettings() : { prepared: false },
   getDeepSeekSettings: () => modelSessions ? modelSessions.deepSeekSettings() : { prepared: false },
   getMayaExtraSettings: () => modelSessions ? modelSessions.mayaExtraSettings() : {},
+  getInstallation: () => modelSessions ? modelSessions.installation() : null,
   log: (...args) => console.log('[sglang-services]', ...args),
   onActivityChange: (active) => sleepGuard.setActive(active)
 });
+// Which models show is decided by what is installed (model-sessions installation()).
+// This flag only turns on the 3090's NAS-facing gateway and on-demand Q2_0 start.
+const only3090Q2 = process.env.NKS_HOST_ID === '3090' && fs.existsSync('C:/Users/omik/AppData/Local/Strata/launch/q2_0-32k.json');
 modelSessions = createModelSessions({
   stateFile: path.join(dataDir, 'model-sessions-state.json'), scriptsDir: path.join(root, 'scripts'),
   checkOllamaGpu,
@@ -137,7 +141,22 @@ modelSessions = createModelSessions({
   }),
   log: (...args) => console.log('[model-sessions]', ...args)
 });
-const inferenceGateway = createInferenceGateway({ modelSessions, sglangServices, controlPort });
+async function prepareQ2() {
+  const snapshot = presence.getSnapshot();
+  if (snapshot.local.busy || (snapshot.nks.response?.work_hold_until && Date.parse(snapshot.nks.response.work_hold_until) > Date.now()))
+    return; // Model-session preflight reports the precise conflict.
+  const base = upstream.origin;
+  const loaded = await (await fetch(`${base}/api/ps`, { signal: AbortSignal.timeout(3000) })).json();
+  if (!Array.isArray(loaded.models) || loaded.models.some((model) => !/^bge-m3(?::latest)?$/.test(model.name || model.model || '')))
+    return; // Preserve every other model; preflight will reject an occupied GPU.
+  for (const model of loaded.models) {
+    const response = await fetch(`${base}/api/generate`, { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model: model.name || model.model, keep_alive: 0 }), signal: AbortSignal.timeout(10000) });
+    if (!response.ok) throw new Error(`Could not unload ${model.name || model.model}: HTTP ${response.status}`);
+  }
+}
+const inferenceGateway = createInferenceGateway({ modelSessions, sglangServices, controlPort, q2Mode: only3090Q2,
+  prepareQ2: only3090Q2 ? prepareQ2 : undefined });
 
 let events = [];
 let powerEvents = [];
@@ -542,10 +561,19 @@ async function main() {
   await loadSavedPowerEvents();
   await loadSavedIdleEvents();
   monitor.listen(monitorPort, '127.0.0.1', () => console.log(`Monitor: http://127.0.0.1:${monitorPort}`));
-  if (process.env.CONTROL_ENABLED === '1') control.listen(controlPort, controlHost,
+  if (process.env.CONTROL_ENABLED === '1' || only3090Q2) control.listen(controlPort, controlHost,
     () => console.log(`Model control: http://${controlHost}:${controlPort}`));
-  if (process.env.CONTROL_ENABLED === '1') inferenceGateway.listen(8082, controlHost,
-    () => console.log(`Model inference gateway: http://${controlHost}:8082`));
+  if (process.env.CONTROL_ENABLED === '1' || only3090Q2) {
+    if (only3090Q2) {
+      try {
+        execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File',
+          path.join(root, 'scripts', 'Ensure-Strata-Q2-Firewall.ps1')], { windowsHide: true, timeout: 15000 });
+      } catch (error) { console.error('Q2_0 NAS firewall setup failed:', error.message); }
+    }
+    const gatewayHost = only3090Q2 ? '0.0.0.0' : controlHost;
+    inferenceGateway.listen(8082, gatewayHost,
+      () => console.log(`Model inference gateway: http://${gatewayHost}:8082`));
+  }
   http.createServer(proxyRequest).listen(proxyPort, proxyHost, () => console.log(`Ollama capture proxy: http://${proxyHost}:${proxyPort} -> ${upstream.href}`));
   importOllamaLogs().then(() => console.log(`Imported ${imported} historic access-log events from ${logDir}`));
   presence.start();

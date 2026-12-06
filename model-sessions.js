@@ -62,13 +62,39 @@ const VARIANTS = {
   inkling2small: { name: 'Inkling 2 Small / Project Maya Maya-IK2 32K (Vision あり; hardware blocked)', api: 'maya', startScript: 'Start-Maya-Extra-Managed.ps1', stopScript: 'Stop-Maya-Extra-Managed.ps1', port: 8080, inferenceModel: 'inkling-2-small', contextWindow: 32768, vision: true, minFreeMiB: 24576, startupTries: 600, experimental: true },
   // Judge-only model served by Flide in WSL.  Whisper and the reranker stay loaded
   // next to it (fp8 weights, ~18 GB), so the session never pauses them.
+  // 3090: Q2_0 128K configuration (q2_0-128k.json; same 131072 setup as k128, verified in #80).
+  qfnq2: { name: 'Qwen3.8-Flash-Next / Strata Q2_0 128K (3090・Vision なし)', api: 'strata-q2', startScript: 'Start-Strata-Q2-Managed.ps1', stopScript: 'Stop-Strata-Q2-Managed.ps1', port: 8080, inferenceModel: 'qwen3.8-flash-next-q2_0', contextWindow: 131072, vision: false, minFreeMiB: 20000, startupTries: 300 },
   onejev9b: { name: 'OneJev 9B', startScript: 'Start-OneJev-Flide.ps1', stopScript: 'Stop-OneJev-Flide.ps1', port: 8083, inferenceModel: 'onejev1.6-9b', contextWindow: 16384, vision: false,
     api: 'systemone', inferencePort: 8082, pauseAux: false, minFreeMiB: 20000, startupTries: 90 }
 };
 // `api` is public catalog metadata consumed by NAS clients. Project Maya is
 // only the local backend/runtime; its external OPM route is OpenAI-compatible.
-const apiOf = (variant) => variant.api === 'maya' ? 'openai' : (variant.api || 'openai');
+// Strata Q2_0 (3090) is likewise a local backend type behind the OpenAI-compatible gateway.
+const apiOf = (variant) => variant.api === 'maya' || variant.api === 'strata-q2' ? 'openai' : (variant.api || 'openai');
 const inferencePortOf = (variant) => variant.inferencePort || 8082;
+
+// What is installed on this PC. A model is listed only when its files exist here, so
+// the 5090 never offers the 3090's Q2_0 build and the 3090 never offers 5090-only models.
+const STRATA_TERMINAL = 'C:\\Apps\\Strata\\terminal';
+const STRATA_CONFIGS = {
+  IQ2_XS: { text: 'strata-iq2_xs.json', vision: 'strata-iq2_xs-vision-128k.json' },
+  IQ3_XXS: { text: 'strata-iq3_xxs.json', vision: 'strata-iq3_xxs-vision-128k.json' }
+};
+// Same prerequisites Start-Strata-Q2-Managed.ps1 checks before launching.
+const Q2_FILES = ['C:\\Users\\omik\\AppData\\Local\\Strata\\launch\\q2_0-128k.json',
+  'F:\\Strata\\terminal\\current\\python\\python.exe', 'F:\\Strata\\terminal\\0.1.69\\serve\\server.py'];
+const WSL_DISTRO = 'Ubuntu-22.04-RAG';
+const WSL_VARIANTS = ['qwen38', 'qwen3coder', 'onejev9b'];
+const INSTALL_CACHE_MS = 15000;
+// Reads the registry rather than the distro's files: touching \\wsl$ would boot a stopped WSL VM.
+function wslDistroInstalled(name) {
+  try {
+    const out = require('node:child_process').execFileSync('reg.exe',
+      ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss', '/s', '/v', 'DistributionName'],
+      { windowsHide: true, timeout: 5000, encoding: 'utf8' });
+    return out.split(/\r?\n/).some((line) => line.trim().split(/\s+/).at(-1) === name);
+  } catch { return false; }
+}
 const pausesAux = (variant) => variant.pauseAux !== false;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const fault = (status, code, message) => Object.assign(new Error(message), { status, code });
@@ -85,7 +111,8 @@ function createModelSessions({ stateFile, scriptsDir, gpuServices, sglangService
   checkOllamaGpu = async () => {}, log = () => {}, startQuantSetupRunner = async () => {}, startOrcaSetupRunner = async () => {},
   startMayaSetupRunner = async () => { throw new Error('Project Maya setup runner is unavailable'); },
   startMayaVisionSetupRunner = async () => { throw new Error('Project Maya Vision setup runner is unavailable'); },
-  startMayaExtraSetupRunner = async () => { throw new Error('Project Maya model setup runner is unavailable'); } }) {
+  startMayaExtraSetupRunner = async () => { throw new Error('Project Maya model setup runner is unavailable'); },
+  detectInstallation = null }) {
   let current = null;
   let timer = null;
   let serial = Promise.resolve();
@@ -181,7 +208,9 @@ function createModelSessions({ stateFile, scriptsDir, gpuServices, sglangService
     if (!['IQ2_XS', 'IQ3_XXS'].includes(value)) throw fault(400, 'bad_request', 'Unsupported Strata quantization');
     if (current && current.state !== 'idle') throw fault(409, 'session_conflict', 'Release the active model session before changing Strata quantization');
     if (value === 'IQ3_XXS' && !quantSettings().prepared) throw fault(409, 'quant_not_prepared', 'IQ3_XXS setup has not completed');
+    if (!quantSettings().choices.includes(value)) throw fault(409, 'quant_not_prepared', `${value} is not installed on this PC`);
     strataQuant = value;
+    invalidateInstallation();
     fs.mkdirSync(path.dirname(QUANT_STATE_FILE), { recursive: true });
     fs.writeFileSync(QUANT_STATE_FILE, JSON.stringify({ quant: value, updated_at: new Date().toISOString() }, null, 2));
     return quantSettings();
@@ -210,8 +239,12 @@ function createModelSessions({ stateFile, scriptsDir, gpuServices, sglangService
       const target = shard === firstPart ? 47.04 : 28.76;
       setup = { ...setup, state: 'running', output: `Downloading shard ${shard === firstPart ? 1 : 2}: ${(size / 1e9).toFixed(2)} / ${target} GB` };
     }
-    return { selected: strataQuant, prepared, setup,
-      choices: ['IQ2_XS', 'IQ3_XXS'] };
+    // Only quantizations that are on this PC can be chosen; the dashboard hides the selector when one or none is.
+    const choices = Object.entries(STRATA_CONFIGS)
+      .filter(([quant, files]) => fs.existsSync(path.join(STRATA_TERMINAL, files.text)) && (quant !== 'IQ3_XXS' || prepared))
+      .map(([quant]) => quant);
+    return { selected: strataQuant, prepared, setup, choices,
+      present: choices.length > 0 || setup.state !== 'idle' || fs.existsSync(modelsDir) };
   }
   function mayaSettings() {
     const modelDir = path.join(MAYA_MODELS, MAYA_QUANT);
@@ -291,6 +324,59 @@ function createModelSessions({ stateFile, scriptsDir, gpuServices, sglangService
         setup: mayaExtraSetup.model === key ? mayaExtraSetup : { state: 'idle', output: '', error: null, started_at: null } }];
     }));
   }
+  // present: something of this model is on disk (show it, with its setup progress).
+  // prepared: everything needed to start it is there (it can be selected and is offered to the NAS).
+  function probeInstallation() {
+    const exists = (file) => fs.existsSync(file);
+    const iq3 = quantSettings();
+    const strataQuants = iq3.choices;
+    const strataVisionQuants = Object.entries(STRATA_CONFIGS)
+      .filter(([quant, files]) => exists(path.join(STRATA_TERMINAL, files.vision)) && (quant !== 'IQ3_XXS' || iq3.prepared))
+      .map(([quant]) => quant);
+    const orca = orcaSettings();
+    const maya = mayaSettings();
+    const deepseek = deepSeekSettings();
+    const extra = mayaExtraSettings();
+    const wsl = wslDistroInstalled(WSL_DISTRO);
+    const families = {
+      strata: Boolean(iq3.present) || strataVisionQuants.length > 0,
+      orca: exists(ORCA_MODELS_DIR) || orca.downloaded_bytes > 0 || orcaSetup.state !== 'idle',
+      maya: maya.downloaded_bytes > 0 || maya.model_downloaded || mayaSetup.state !== 'idle',
+      deepseek: exists(DEEPSEEK_MODEL_DIR) || exists(DEEPSEEK_CONFIG),
+      mayaExtra: Object.values(extra).some((model) => exists(model.model_dir) || exists(model.config)) || mayaExtraSetup.state !== 'idle',
+      q2: Q2_FILES.every(exists),
+      wsl
+    };
+    const strataPrepared = (list) => list.includes(strataQuant);
+    const variants = {
+      strata128k: { present: families.strata, prepared: strataPrepared(strataQuants) },
+      strata128kvision: { present: strataVisionQuants.length > 0, prepared: strataPrepared(strataVisionQuants) },
+      strata128kuncensored: { present: families.orca, prepared: Boolean(orca.prepared) },
+      strata128kuncensoredvision: { present: Boolean(orca.prepared) || Boolean(orca.vision_downloaded), prepared: Boolean(orca.vision_prepared) },
+      glm53flash: { present: families.maya, prepared: Boolean(maya.variants?.glm53flash?.prepared) },
+      glm53flashvision: { present: families.maya, prepared: Boolean(maya.variants?.glm53flashvision?.prepared) },
+      deepseekflashvision: { present: families.deepseek, prepared: Boolean(deepseek.prepared) },
+      minimaxflash: { present: exists(extra.minimaxmayaXS.model_dir) || exists(extra.minimaxmayaXS.config), prepared: Boolean(extra.minimaxmayaXS.prepared) },
+      inkling2small: { present: exists(extra.inkling2small.model_dir) || exists(extra.inkling2small.config), prepared: Boolean(extra.inkling2small.prepared) },
+      qfnq2: { present: families.q2, prepared: families.q2 }
+    };
+    for (const id of WSL_VARIANTS) {
+      const ready = wsl && exists(path.join(scriptsDir, VARIANTS[id].startScript));
+      variants[id] = { present: ready, prepared: ready };
+    }
+    return { variants, families, strata_quants: [...new Set([...strataQuants, ...strataVisionQuants])] };
+  }
+  let installCache = null;
+  function installation() {
+    // A setup starting or finishing changes what is installed, so it refreshes the cache at once.
+    const setups = [quantSetup, orcaSetup, mayaSetup, mayaVisionSetup, mayaExtraSetup].map((setup) => setup.state).join();
+    if (!installCache || installCache.setups !== setups || Date.now() - installCache.at > INSTALL_CACHE_MS)
+      installCache = { at: Date.now(), setups, value: detectInstallation ? detectInstallation() : probeInstallation() };
+    return installCache.value;
+  }
+  // Call after a setup finishes or the Strata quant changes so the lists update at once.
+  const invalidateInstallation = () => { installCache = null; };
+  const variantInstall = (id) => installation().variants[id] || { present: false, prepared: false };
   async function startMayaExtraSetup(key) {
     const model = MAYA_EXTRA_MODELS[key];
       if (!model) throw fault(400, 'bad_model', 'Unknown Project Maya model');
@@ -442,6 +528,16 @@ function createModelSessions({ stateFile, scriptsDir, gpuServices, sglangService
         vision: { enabled: false, available: false } };
     } catch { return null; }
   }
+  // Strata Q2_0 reports /health without an API key. images:true only says the engine can take images.
+  async function strataQ2Status(variant) {
+    try {
+      const response = await fetch(`http://127.0.0.1:${variant.port}/health`, { signal: AbortSignal.timeout(1800) });
+      if (!response.ok) return null;
+      const health = await response.json();
+      return { ready: health.status === 'ok' && health.loaded === true && health.model === variant.inferenceModel && Number(health.max_context) === variant.contextWindow,
+        context: { max_positions: Number(health.max_context) }, vision: { enabled: false, available: false } };
+    } catch { return null; }
+  }
   async function mayaStatus(variant) {
     try {
       const response = await fetch(`http://127.0.0.1:${variant.port}/health`, { signal: AbortSignal.timeout(1800) });
@@ -483,7 +579,8 @@ function createModelSessions({ stateFile, scriptsDir, gpuServices, sglangService
       effective_model: effective_model || null, context: context || null, vision: vision || null };
   }
   function models() {
-    return { object: 'list', data: Object.entries(VARIANTS).map(([id, variant]) => ({
+    // The NAS is offered only what can start on this PC; a running session stays listed regardless.
+    return { object: 'list', data: Object.entries(VARIANTS).filter(([id]) => variantInstall(id).prepared || current?.model === id).map(([id, variant]) => ({
       id, object: 'model', owned_by: 'ollama-pc-monitor',
       name: variant.name, vision: variant.vision,
       context_window: variant.contextWindow,
@@ -562,6 +659,9 @@ function createModelSessions({ stateFile, scriptsDir, gpuServices, sglangService
         if (current.model !== input.model) throw fault(409, 'session_conflict', 'Request ID belongs to another model');
         return view();
       }
+      const installed = variantInstall(input.model);
+      if (!installed.present) throw fault(404, 'model_not_installed', `${VARIANTS[input.model].name} is not installed on this PC`);
+      if (!installed.prepared) throw fault(409, 'model_not_prepared', `${VARIANTS[input.model].name} is not prepared on this PC. Run its setup from the dashboard first.`);
       await preflight();
       if (VARIANTS[input.model]?.orca && !orcaSettings().prepared)
         throw fault(409, 'model_not_prepared', 'OrcaRouter Uncensored IQ3_XXS is not prepared. Run its setup from the dashboard first.');
@@ -590,7 +690,7 @@ function createModelSessions({ stateFile, scriptsDir, gpuServices, sglangService
             for (let i = 0; i < 20; i++) {
               const state = await gpuServices.getStatus();
               if (!state.taskError && state.services.every((service) => service.running === false && !service.health)) break;
-              if (i === 19) throw new Error('Auxiliary services did not release the GPU');
+              if (i === 19) { log('auxiliary services still up after 20s (whisper/rerank); continuing, free-VRAM check decides:', JSON.stringify(state.services)); break; }
               await sleep(1000);
             }
           }
@@ -617,6 +717,7 @@ function createModelSessions({ stateFile, scriptsDir, gpuServices, sglangService
           for (let i = 0; i < (variant.startupTries || (isStrata(input.model) ? 90 : 300)); i++) {
             const status = isStrata(input.model) ? await effectiveStatus()
               : variant.api === 'maya' ? await mayaStatus(variant)
+                : variant.api === 'strata-q2' ? await strataQ2Status(variant)
                 : variant.api === 'systemone' ? await (readSglangStatus || systemoneStatus)(variant)
                 : await (readSglangStatus || sglangStatus)(variant);
             if (isStrata(input.model) && status) {
@@ -633,6 +734,7 @@ function createModelSessions({ stateFile, scriptsDir, gpuServices, sglangService
           }
           throw fault(500, 'ready_timeout', 'Model did not become ready before the startup deadline');
         } catch (error) {
+          log('session start failed:', input.model, error.code || 'start_failed', error.message);
           current.state = 'failed'; current.error = error.message; current.error_code = error.code || 'start_failed'; save();
           try { await cleanUp(); } catch (cleanupError) { log('failed start cleanup:', cleanupError.message); }
           current.state = 'failed'; current.error = error.message; current.error_code = error.code || 'start_failed'; save();
@@ -662,7 +764,7 @@ function createModelSessions({ stateFile, scriptsDir, gpuServices, sglangService
     // by stopping the managed process; the NAS can create a fresh session.
     release(current.session_id).catch((error) => log('restart cleanup:', error.message));
   }
-  return { availability, create, get, extend, release, models, quantSettings, setStrataQuant, startQuantSetup, orcaSettings, startOrcaSetup, mayaSettings, deepSeekSettings, mayaExtraSettings, startMayaExtraSetup, startMayaSetup, startMayaVisionSetup,
+  return { availability, create, get, extend, release, models, installation, quantSettings, setStrataQuant, startQuantSetup, orcaSettings, startOrcaSetup, mayaSettings, deepSeekSettings, mayaExtraSettings, startMayaExtraSetup, startMayaSetup, startMayaVisionSetup,
     activeModel: () => current?.state === 'ready' ? current.model : null,
     activeInferenceModel: () => current?.state === 'ready' ? current.effective_model : null,
     hasActive: () => Boolean(current && current.state !== 'idle') };

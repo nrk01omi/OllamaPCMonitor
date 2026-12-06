@@ -69,6 +69,21 @@ function createGpuServiceManager({ hostId, stateFile, pauseFile, log = () => {} 
     const escaped = names.map((name) => `'${name.replaceAll("'", "''")}'`).join(',');
     await runPowerShell(`@(${escaped}) | ForEach-Object { Stop-ScheduledTask -TaskName $_ -ErrorAction Stop }`);
   }
+  async function clearOrphanWhisper() {
+    if (hostId !== '3090') return;
+    // The task can already be stopped while its Python child still owns 11436.
+    // Do this only after writing the intentional pause marker.
+    // Best effort: the whisper task runs elevated, so a monitor without the same
+    // rights gets "Access denied". Record why, and let the caller's free-VRAM check decide.
+    try {
+      const out = await runPowerShell(`$c = @(Get-NetTCPConnection -LocalPort 11436 -State Listen -ErrorAction SilentlyContinue); ` +
+        `if (-not $c) { 'none'; exit 0 }; ` +
+        `foreach ($x in $c) { try { Stop-Process -Id $x.OwningProcess -Force -ErrorAction Stop; "stopped $($x.OwningProcess)" } ` +
+        `catch { "FAILED $($x.OwningProcess): $($_.Exception.Message)" } }`);
+      const text = out.trim().split(/\r?\n/).join('; ');
+      if (text !== 'none') log('whisper orphan cleanup (11436):', text);
+    } catch (error) { log('whisper orphan cleanup failed (continuing):', error.message); }
+  }
   async function start(names) {
     if (!names.length) return;
     const escaped = names.map((name) => `'${name.replaceAll("'", "''")}'`).join(',');
@@ -80,12 +95,13 @@ function createGpuServiceManager({ hostId, stateFile, pauseFile, log = () => {} 
     // monitor stopped; otherwise the later expiry could not restart them.
     if ((state.pausedByMonitor || []).length) {
       state.holdUntil = writePause(minutes);
+      await clearOrphanWhisper();
       save(); scheduleResume();
       return { supported: true, paused: state.pausedByMonitor, holdUntil: state.holdUntil };
     }
     const running = (await taskStates()).filter((task) => Number(task.State) === 4).map((task) => task.TaskName);
     const holdUntil = writePause(minutes);
-    try { await stop(running); }
+    try { await stop(running); await clearOrphanWhisper(); }
     catch (error) {
       // Do not leave only one model service down after a partial failure.
       try { await start(running); } catch { /* report original error */ }

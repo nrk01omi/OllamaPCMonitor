@@ -1,8 +1,10 @@
 'use strict';
 
 const http = require('node:http');
+const fs = require('node:fs');
 
 const BACKENDS = {
+  qfnq2: { port: 8080, model: 'qwen3.8-flash-next-q2_0', configFile: 'C:/Users/omik/AppData/Local/Strata/launch/q2_0-128k.json' },
   strata128k: { port: 18082, model: 'qwen3.8-flash-next-iq2_xs' },
   strata128kvision: { port: 18082, model: 'qwen3.8-flash-next-iq2_xs' },
   strata128kuncensored: { port: 18082, model: 'orcarouter-qwen3.8-flash-next-uncensored-iq3_xxs' },
@@ -23,11 +25,31 @@ function json(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
-function createInferenceGateway({ modelSessions, sglangServices, controlPort = 11502, backends = BACKENDS }) {
+function createInferenceGateway({ modelSessions, sglangServices, controlPort = 11502, backends = BACKENDS, q2Mode = false, prepareQ2 = async () => {} }) {
+  let q2Startup = null;
+  async function ensureQ2Ready() {
+    if (modelSessions.activeModel() === 'qfnq2') return;
+    if (!q2Startup) q2Startup = (async () => {
+      await prepareQ2();
+      const started = await modelSessions.create({ model: 'qfnq2', ttl_seconds: 1800, request_id: `qfnq2-gateway-${Date.now()}` });
+      for (let i = 0; i < 600; i++) {
+        const state = modelSessions.get(started.session_id);
+        if (state.state === 'ready') return;
+        if (state.state === 'failed' || state.state === 'idle') throw new Error(state.error || 'Q2_0 startup failed');
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+      throw new Error('Q2_0 startup timed out');
+    })().finally(() => { q2Startup = null; });
+    await q2Startup;
+  }
   return http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://gateway.local');
-    if (url.pathname === '/v1/models' && req.method === 'GET') return json(res, 200, modelSessions.models());
+    if (url.pathname === '/v1/models' && req.method === 'GET') {
+      if (!q2Mode) return json(res, 200, modelSessions.models());
+      return json(res, 200, { object: 'list', data: [{ id: backends.qfnq2.model, object: 'model' }] });
+    }
     if (url.pathname === '/control/v1/model-sessions' || url.pathname.startsWith('/control/v1/model-sessions/')) {
+      if (q2Mode) return json(res, 404, { error: { code: 'not_found', message: 'Use the local control API' } });
       const upstream = http.request({ host: '127.0.0.1', port: controlPort, path: req.url, method: req.method,
         headers: { ...req.headers, host: `127.0.0.1:${controlPort}` } }, (reply) => {
         res.writeHead(reply.statusCode, reply.headers);
@@ -40,6 +62,10 @@ function createInferenceGateway({ modelSessions, sglangServices, controlPort = 1
     if (!url.pathname.startsWith('/v1/') && url.pathname !== '/health')
       return json(res, 404, { error: { code: 'not_found', message: 'Unknown inference endpoint' } });
     try {
+      if (q2Mode && req.method === 'POST' && url.pathname === '/v1/chat/completions' && (!modelSessions.hasActive() || q2Startup)) {
+        const manual = await sglangServices.status();
+        if (!manual.models.some((item) => item.id === 'qfnq2' && item.running)) await ensureQ2Ready();
+      }
       let selected = modelSessions.activeModel();
       if (!selected && !modelSessions.hasActive()) {
         const state = await sglangServices.status();
@@ -71,6 +97,13 @@ function createInferenceGateway({ modelSessions, sglangServices, controlPort = 1
       }
       const headers = { ...req.headers, host: `127.0.0.1:${backend.port}`, 'content-length': body.length };
       delete headers['transfer-encoding'];
+      if (backend.configFile) {
+        // The Strata server wants its own API key; keep it on this host and add it here.
+        let key = '';
+        try { key = String(JSON.parse(fs.readFileSync(backend.configFile, 'utf8').replace(/^﻿/, '')).api_key || ''); } catch { /* reported below */ }
+        if (!key) return json(res, 503, { error: { code: 'backend_key_missing', message: 'Backend API key is unavailable' } });
+        headers.authorization = `Bearer ${key}`;
+      }
       const upstream = http.request({ host: '127.0.0.1', port: backend.port, path: req.url, method: req.method, headers }, (reply) => {
         res.writeHead(reply.statusCode, reply.headers);
         reply.pipe(res);
@@ -79,7 +112,7 @@ function createInferenceGateway({ modelSessions, sglangServices, controlPort = 1
       res.on('close', () => { if (!res.writableFinished) upstream.destroy(); });
       upstream.end(body);
     } catch (error) {
-      if (!res.headersSent) json(res, 500, { error: { code: 'gateway_failed', message: error.message } });
+      if (!res.headersSent) json(res, error.status || 500, { error: { code: error.code || 'gateway_failed', message: error.message } });
     }
   });
 }
