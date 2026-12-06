@@ -1,0 +1,21 @@
+<!-- wp:heading {"level":3} -->
+<h3 class="wp-block-heading">2026-12-01 MiniMax-M3.1-Flash OpenAI互換エンドポイント性能確認</h3>
+<!-- /wp:heading -->
+<!-- wp:paragraph -->
+<p>カタログID <code>minimaxflash</code> を指定し、OPMのOpenAI互換 <code>/v1/chat/completions</code>（入口: 8082）へ実リクエストを送信した。応答のモデル名は <code>minimax-m3.1-flash</code>、ヘルスは正常、コンテキスト設定は32,768。短い算術質問3回はいずれも「42」と正常応答した。</p>
+<!-- /wp:paragraph -->
+<!-- wp:table -->
+<figure class="wp-block-table"><table><thead><tr><th>ケース</th><th>入力/出力 tokens</th><th>HTTP往復時間</th><th>出力速度目安</th><th>結果</th></tr></thead><tbody>
+<tr><td>短文計算 初回</td><td>205 / 6</td><td>56.5秒</td><td>—</td><td>正常、42</td></tr>
+<tr><td>短文計算 再試行2</td><td>205 / 3</td><td>3.11秒</td><td>0.97 token/s</td><td>正常、42</td></tr>
+<tr><td>短文計算 再試行3</td><td>205 / 3</td><td>1.63秒</td><td>1.84 token/s</td><td>正常、42</td></tr>
+<tr><td>反復文の要約</td><td>800 / 24</td><td>60.4秒</td><td>0.40 token/s</td><td>出力上限到達、途中終了</td></tr>
+<tr><td>Python階乗コード生成</td><td>213 / 64</td><td>53.9秒</td><td>1.19 token/s</td><td>出力上限到達、途中終了</td></tr>
+</tbody></table></figure>
+<!-- /wp:table -->
+<!-- wp:paragraph -->
+<p>時間はクライアント側で測ったHTTP往復時間で、入力処理などを含むためデコーダ単独の生成速度ではない。初回の短文が再試行より大幅に遅かったが、初回ロード等の影響は未分離のため原因は確定していない。長めの2ケースは指定した最大出力token数に達しており、完全文としての品質評価には使えない。</p>
+<!-- /wp:paragraph -->
+<!-- wp:paragraph -->
+<p>推論中の観測サンプルでは空きRAM約854 MiB、空きVRAM約1,604 MiB（使用約30,583 MiB）まで低下したため追加試行を打ち切った。停止後はOPMがidle、モデルプロセスと8080/18082の待受がなく、空きRAM約48.3 GiB、GPU使用約37 MiBに戻ったことを別経路で確認した。今回の結果は互換API経由の接続・短文応答成功と、限られた条件での応答時間記録であり、他モデルとの統制比較ではない。</p>
+<!-- /wp:paragraph -->

@@ -8,7 +8,8 @@ param(
 # Strata (Qwen3.8-Flash-Next IQ2_XS, GPU + RAM + SSD). See docs/strata-bench-2026-10-04.md for measured memory and speed.
 # It fills the RTX 5090's VRAM (~31 GB) and ~55 GB of RAM: stop SGLang / llama.cpp models first.
 $ErrorActionPreference = 'Stop'
-$root = 'C:\Apps\Strata'
+$installRoot = 'C:\Apps\Strata'
+$root = Join-Path $installRoot 'terminal'
 $dataDir = 'D:\Strata-data'
 $python = Join-Path $root '.venv\Scripts\python.exe'
 $config = if ($ConfigPath) { $ConfigPath } else { Join-Path $root 'strata-iq2_xs.json' }
@@ -31,7 +32,7 @@ if ($ContextSize -gt 0) {
     if ($current -ne $ContextSize) {
         if ($ConfigPath) { throw "Saved config context is $current, expected $ContextSize. Rebuild the variant config before launching." }
         Write-Host "Reconfiguring context $current -> $ContextSize ..."
-        & cmd /c "`"$root\START-HERE.bat`" --setup --yes --family qwen --model IQ2_XS --context $ContextSize --vision no --port $Port --data-dir $dataDir --no-start"
+        & cmd /c "`"$installRoot\START-HERE.bat`" --setup --yes --family qwen --model IQ2_XS --context $ContextSize --vision no --port $Port --data-dir $dataDir --no-start"
         if ($LASTEXITCODE -ne 0) { throw "Strata setup failed (exit $LASTEXITCODE)" }
     }
 }

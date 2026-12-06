@@ -5,11 +5,19 @@ const assert = require('node:assert/strict');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { createModelSessions } = require('../model-sessions');
+const { createModelSessions: createReal } = require('../model-sessions');
 
-function manager(workHoldUntil = null, checkOllamaGpu = async () => {}) {
-  let pauses = 0;
-  const instance = createModelSessions({
+const ALL_IDS = ['strata128k', 'strata128kvision', 'strata128kuncensored', 'strata128kuncensoredvision', 'qwen38', 'qwen3coder',
+  'glm53flash', 'glm53flashvision', 'deepseekflashvision', 'minimaxflash', 'inkling2small', 'qfnq2', 'onejev9b'];
+// Tests must not depend on which models this machine has, so installation is stubbed.
+const installed = (ids, preparing = []) => () => ({
+  variants: Object.fromEntries(ALL_IDS.map((id) => [id, { present: ids.includes(id) || preparing.includes(id), prepared: ids.includes(id) }])),
+  families: {}, strata_quants: ['IQ2_XS']
+});
+const createModelSessions = (options) => createReal({ detectInstallation: installed(ALL_IDS), ...options });
+
+function managerOptions(onPause = () => {}, workHoldUntil = null, checkOllamaGpu = async () => {}) {
+  return {
     stateFile: path.join(os.tmpdir(), `opm-session-test-${crypto.randomUUID()}.json`),
     scriptsDir: '.',
     gpuServices: {
@@ -17,7 +25,7 @@ function manager(workHoldUntil = null, checkOllamaGpu = async () => {}) {
         { running: true, health: true }, { running: true, health: true }
       ] }),
       getSnapshot: () => ({ holdUntil: null }),
-      setWorkHold: async () => { pauses++; }
+      setWorkHold: async () => { onPause(); }
     },
     sglangServices: { status: async () => ({ operation: 'idle', models: [] }) },
     presence: { getSnapshot: () => ({ nks: { status: 'ok', response: { work_hold_until: workHoldUntil } }, local: { busy: false } }) },
@@ -26,7 +34,12 @@ function manager(workHoldUntil = null, checkOllamaGpu = async () => {}) {
     checkOllamaGpu,
     readStrataStatus: async () => null,
     isStrataPortOpen: async () => false
-  });
+  };
+}
+
+function manager(workHoldUntil = null, checkOllamaGpu = async () => {}) {
+  let pauses = 0;
+  const instance = createModelSessions(managerOptions(() => { pauses++; }, workHoldUntil, checkOllamaGpu));
   return { instance, pauses: () => pauses };
 }
 
@@ -66,27 +79,34 @@ test('unknown model is rejected before attempting to reserve the GPU', async () 
   assert.equal(pauses(), 0);
 });
 
-test('model catalog exposes all selectable variants while stopped', () => {
+test('model catalog exposes all installed variants while stopped', () => {
   const { instance } = manager();
   const catalog = instance.models();
   assert.equal(catalog.object, 'list');
-  assert.deepEqual(catalog.data.map(({ id, vision, ready }) => ({ id, vision, ready })), [
-    { id: 'strata128k', vision: false, ready: false },
-    { id: 'strata128kvision', vision: true, ready: false },
-    { id: 'qwen38', vision: false, ready: false },
-    { id: 'qwen3coder', vision: false, ready: false },
-    { id: 'glm53flash', vision: false, ready: false },
-    { id: 'glm53flashvision', vision: true, ready: false },
-    { id: 'deepseekflashvision', vision: true, ready: false },
-    { id: 'qfnq2', vision: false, ready: false },
-    { id: 'onejev9b', vision: false, ready: false }
-  ]);
+  assert.deepEqual(catalog.data.map(({ id }) => id), ALL_IDS);
   assert.equal(catalog.data.find(({ id }) => id === 'qwen38').context_window, 65536);
   const onejev = catalog.data.find(({ id }) => id === 'onejev9b');
   assert.deepEqual([onejev.api, onejev.inference_port, onejev.inference_model, onejev.context_window],
     ['systemone', 8082, 'onejev1.6-9b', 16384]);
-  assert.deepEqual(catalog.data.filter(({ id }) => id !== 'onejev9b').map(({ api, inference_port }) => [api, inference_port]),
-    [...Array(4).fill(['openai', 8082]), ...Array(3).fill(['maya', 8082]), ['openai', 8082]]);
+  // Maya and Strata Q2_0 are local backend types; the NAS sees them as OpenAI-compatible.
+  assert.ok(catalog.data.filter(({ id }) => id !== 'onejev9b').every(({ api, inference_port }) => api === 'openai' && inference_port === 8082));
+});
+
+test('catalog lists only models prepared on this PC (3090 sees only Q2_0, 5090 never sees it)', () => {
+  const on3090 = createModelSessions({ ...managerOptions(), detectInstallation: installed(['qfnq2']) });
+  assert.deepEqual(on3090.models().data.map(({ id }) => id), ['qfnq2']);
+  const on5090 = createModelSessions({ ...managerOptions(), detectInstallation: installed(['strata128k', 'glm53flash'], ['minimaxflash']) });
+  assert.deepEqual(on5090.models().data.map(({ id }) => id), ['strata128k', 'glm53flash']);
+});
+
+test('a session for a model missing or unprepared on this PC is refused before touching the GPU', async () => {
+  let pauses = 0;
+  const instance = createModelSessions({ ...managerOptions(() => { pauses++; }), detectInstallation: installed(['qfnq2'], ['glm53flash']) });
+  await assert.rejects(instance.create({ model: 'strata128k', ttl_seconds: 1800, request_id: 'absent' }),
+    { status: 404, code: 'model_not_installed' });
+  await assert.rejects(instance.create({ model: 'glm53flash', ttl_seconds: 1800, request_id: 'preparing' }),
+    { status: 409, code: 'model_not_prepared' });
+  assert.equal(pauses, 0);
 });
 
 test('Qwen session selects SGLang launcher and reports the served model ID', async () => {

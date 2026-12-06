@@ -88,14 +88,18 @@ const sglangServices = createSglangServiceManager({
   stateFile: path.join(dataDir, 'sglang-services-state.json'),
   checkOllamaGpu,
   getStrataQuant: () => modelSessions ? modelSessions.quantSettings() : { selected: 'IQ2_XS', prepared: false },
+  getOrcaSettings: () => modelSessions ? modelSessions.orcaSettings() : { prepared: false },
   getMayaSettings: () => modelSessions ? modelSessions.mayaSettings() : { prepared: false },
   getDeepSeekSettings: () => modelSessions ? modelSessions.deepSeekSettings() : { prepared: false },
+  getMayaExtraSettings: () => modelSessions ? modelSessions.mayaExtraSettings() : {},
+  getInstallation: () => modelSessions ? modelSessions.installation() : null,
   log: (...args) => console.log('[sglang-services]', ...args),
   onActivityChange: (active) => sleepGuard.setActive(active)
 });
+// Which models show is decided by what is installed (model-sessions installation()).
+// This flag only turns on the 3090's NAS-facing gateway and on-demand Q2_0 start.
 const only3090Q2 = process.env.NKS_HOST_ID === '3090' && fs.existsSync('C:/Users/omik/AppData/Local/Strata/launch/q2_0-32k.json');
 modelSessions = createModelSessions({
-  onlyVariants: only3090Q2 ? ['qfnq2'] : null,
   stateFile: path.join(dataDir, 'model-sessions-state.json'), scriptsDir: path.join(root, 'scripts'),
   checkOllamaGpu,
   gpuServices, sglangServices, presence, sleepGuard,
@@ -106,6 +110,13 @@ modelSessions = createModelSessions({
     child.stderr.on('data', (chunk) => onLine(String(chunk).trimEnd()));
     child.once('error', reject);
     child.once('close', (code) => code === 0 ? resolve() : reject(new Error(`IQ3_XXS setup exited with code ${code}`)));
+  }),
+  startOrcaSetupRunner: (onLine) => new Promise((resolve, reject) => {
+    const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'scripts', 'Prepare-Strata-Uncensored.ps1')], { windowsHide: true });
+    child.stdout.on('data', (chunk) => onLine(String(chunk).trimEnd()));
+    child.stderr.on('data', (chunk) => onLine(String(chunk).trimEnd()));
+    child.once('error', reject);
+    child.once('close', (code) => code === 0 ? resolve() : reject(new Error(`OrcaRouter Uncensored setup exited with code ${code}`)));
   }),
   startMayaSetupRunner: (onLine) => new Promise((resolve, reject) => {
     const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'scripts', 'Prepare-Maya.ps1')], { windowsHide: true });
@@ -120,6 +131,13 @@ modelSessions = createModelSessions({
     child.stderr.on('data', (chunk) => onLine(String(chunk).trimEnd()));
     child.once('error', reject);
     child.once('close', (code) => code === 0 ? resolve() : reject(new Error(`Project Maya Vision setup exited with code ${code}`)));
+  }),
+  startMayaExtraSetupRunner: (model, onLine) => new Promise((resolve, reject) => {
+    const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'scripts', 'Prepare-Maya-Extra.ps1'), '-Model', model], { windowsHide: true });
+    child.stdout.on('data', (chunk) => onLine(String(chunk).trimEnd()));
+    child.stderr.on('data', (chunk) => onLine(String(chunk).trimEnd()));
+    child.once('error', reject);
+    child.once('close', (code) => code === 0 ? resolve() : reject(new Error(`Project Maya model setup exited with code ${code}`)));
   }),
   log: (...args) => console.log('[model-sessions]', ...args)
 });
@@ -390,7 +408,19 @@ async function handlePresenceApi(req, res, url) {
     return asJson(res, await gpuServices.getStatus());
   }
   if (url.pathname === '/monitor/api/strata-quant' && req.method === 'GET') return asJson(res, modelSessions.quantSettings());
+  if (url.pathname === '/monitor/api/strata-uncensored' && req.method === 'GET') return asJson(res, modelSessions.orcaSettings());
+  if (url.pathname === '/monitor/api/strata-uncensored/setup' && req.method === 'POST') {
+    try { return asJson(res, await modelSessions.startOrcaSetup(), 202); }
+    catch (error) { return asJson(res, { error: error.message, code: error.code }, error.status || 500); }
+  }
   if (url.pathname === '/monitor/api/maya' && req.method === 'GET') return asJson(res, modelSessions.mayaSettings());
+  if (url.pathname === '/monitor/api/maya/extra' && req.method === 'GET') return asJson(res, modelSessions.mayaExtraSettings());
+  if (url.pathname === '/monitor/api/maya/extra/setup' && req.method === 'POST') {
+    if (modelSessions.hasActive()) return asJson(res, { error: 'Release the active model session before setup' }, 409);
+    let input; try { input = JSON.parse((await readRequestBody(req)).toString('utf8')); } catch { return asJson(res, { error: 'Invalid JSON' }, 400); }
+    try { return asJson(res, await modelSessions.startMayaExtraSetup(input.model), 202); }
+    catch (error) { return asJson(res, { error: error.message, code: error.code }, error.status || 500); }
+  }
   if (url.pathname === '/monitor/api/maya/setup' && req.method === 'POST') {
     if (modelSessions.hasActive()) return asJson(res, { error: 'Release the active model session before setup' }, 409);
     try { return asJson(res, await modelSessions.startMayaSetup(), 202); }
@@ -467,7 +497,7 @@ async function handlePresenceApi(req, res, url) {
 
 const monitor = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
-  if (url.pathname === '/monitor/api/presence' || url.pathname === '/monitor/api/work-hold' || url.pathname === '/monitor/api/gpu-services' || url.pathname === '/monitor/api/sglang-services' || url.pathname.startsWith('/monitor/api/strata-quant') || url.pathname.startsWith('/monitor/api/maya')) {
+  if (url.pathname === '/monitor/api/presence' || url.pathname === '/monitor/api/work-hold' || url.pathname === '/monitor/api/gpu-services' || url.pathname === '/monitor/api/sglang-services' || url.pathname.startsWith('/monitor/api/strata-quant') || url.pathname.startsWith('/monitor/api/strata-uncensored') || url.pathname.startsWith('/monitor/api/maya')) {
     return handlePresenceApi(req, res, url).catch((error) => asJson(res, { error: error.message }, 500));
   }
   if (url.pathname === '/monitor/api/summary') return asJson(res, aggregate(Number(url.searchParams.get('hours')) || 24, url.searchParams.get('include_non_work') === '1'));

@@ -1,0 +1,51 @@
+{
+  "context": 262144,
+  "mode": "coding",
+  "started_utc": "2026-11-21T05:05:04.371369+00:00",
+  "finished_utc": "2026-11-21T05:07:21.530506+00:00",
+  "prompt_content_tokens": 257604,
+  "rendered_prompt_tokens": 257616,
+  "context_reported_by_tokenizer": 262144,
+  "max_tokens": 384,
+  "wall_seconds": 137.165,
+  "ok": true,
+  "error": null,
+  "response": {
+    "id": "chatcmpl-ae6008d4c3584c45bee9d465",
+    "object": "chat.completion",
+    "created": 1795237505,
+    "model": "glm-5.3-flash",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "```python\nfrom datetime import datetime, timezone\nfrom email.utils import parsedate_to_datetime\n\nMAX_RETRY_DELAY_SECONDS = 900\n\ndef parse_retry_after(value, now=None):\n    if not isinstance(value, str):\n        return None\n    s = value.strip()\n    if not s:\n        return None\n    if s.isdigit():\n        return min(int(s), MAX_RETRY_DELAY_SECONDS)\n    try:\n        dt = parsedate_to_datetime(s)\n    except (TypeError, ValueError):\n        return None\n    if dt is None:\n        return None\n    if now is None:\n        now = datetime.now(timezone.utc)\n    if now.tzinfo is None:\n        now = now.replace(tzinfo=timezone.utc)\n    if dt.tzinfo is None:\n        dt = dt.replace(tzinfo=timezone.utc)\n    delta = (dt - now).total_seconds()\n    if delta <= 0:\n        return 0\n    return min(int(delta) + (1 if delta % 1 else 0), MAX_RETRY_DELAY_SECONDS)\n```",
+          "reasoning_content": "Write parse_retry_after."
+        },
+        "finish_reason": "stop"
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 257616,
+      "completion_tokens": 223,
+      "total_tokens": 257839,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "timings": {
+      "cache_n": 0,
+      "prompt_n": 257616,
+      "prompt_ms": 126314.2,
+      "prompt_per_token_ms": 0.49,
+      "prompt_per_second": 2039.5,
+      "predicted_n": 223,
+      "predicted_ms": 9542.7,
+      "predicted_per_token_ms": 42.792,
+      "predicted_per_second": 23.4,
+      "draft_n": 0,
+      "draft_n_accepted": 0
+    }
+  }
+}

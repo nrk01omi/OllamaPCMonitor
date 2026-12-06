@@ -1,7 +1,7 @@
 param([switch]$Vision, [ValidateSet('IQ2_XS', 'IQ3_XXS')][string]$Quant = 'IQ2_XS')
 
 $ErrorActionPreference = 'Stop'
-$root = 'C:\Apps\Strata'
+$root = 'C:\Apps\Strata\terminal'
 $tag = $Quant.ToLowerInvariant()
 $config = Join-Path $root $(if ($Vision) { "strata-$tag-vision-128k.json" } else { "strata-$tag.json" })
 $pidFile = Join-Path (Split-Path $PSScriptRoot -Parent) 'data\strata-managed.pid'
