@@ -69,6 +69,13 @@ function createGpuServiceManager({ hostId, stateFile, pauseFile, log = () => {} 
     const escaped = names.map((name) => `'${name.replaceAll("'", "''")}'`).join(',');
     await runPowerShell(`@(${escaped}) | ForEach-Object { Stop-ScheduledTask -TaskName $_ -ErrorAction Stop }`);
   }
+  async function clearOrphanWhisper() {
+    if (hostId !== '3090') return;
+    // The task can already be stopped while its Python child still owns 11436.
+    // Do this only after writing the intentional pause marker.
+    await runPowerShell(`Get-NetTCPConnection -LocalPort 11436 -State Listen -ErrorAction SilentlyContinue | ` +
+      `ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction Stop }`);
+  }
   async function start(names) {
     if (!names.length) return;
     const escaped = names.map((name) => `'${name.replaceAll("'", "''")}'`).join(',');
@@ -80,12 +87,13 @@ function createGpuServiceManager({ hostId, stateFile, pauseFile, log = () => {} 
     // monitor stopped; otherwise the later expiry could not restart them.
     if ((state.pausedByMonitor || []).length) {
       state.holdUntil = writePause(minutes);
+      await clearOrphanWhisper();
       save(); scheduleResume();
       return { supported: true, paused: state.pausedByMonitor, holdUntil: state.holdUntil };
     }
     const running = (await taskStates()).filter((task) => Number(task.State) === 4).map((task) => task.TaskName);
     const holdUntil = writePause(minutes);
-    try { await stop(running); }
+    try { await stop(running); await clearOrphanWhisper(); }
     catch (error) {
       // Do not leave only one model service down after a partial failure.
       try { await start(running); } catch { /* report original error */ }

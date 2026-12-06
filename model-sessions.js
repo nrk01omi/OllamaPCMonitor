@@ -38,6 +38,8 @@ const VARIANTS = {
   deepseekflashvision: { name: 'DeepSeek-V4.1-Flash / Project Maya Maya-XS 64K (Vision あり)', api: 'maya', startScript: 'Start-DeepSeek-Managed.ps1', stopScript: 'Stop-DeepSeek-Managed.ps1', port: 8080, inferenceModel: 'deepseek-v4.1-flash', contextWindow: 65536, vision: true, minFreeMiB: 24576, startupTries: 600 },
   // Judge-only model served by Flide in WSL.  Whisper and the reranker stay loaded
   // next to it (fp8 weights, ~18 GB), so the session never pauses them.
+  // 3090: the tested Q2_0 32K configuration; do not advertise an untested 128K context.
+  qfnq2: { name: 'Qwen3.8-Flash-Next / Strata Q2_0 32K (3090・Vision なし)', api: 'strata-q2', startScript: 'Start-Strata-Q2-Managed.ps1', stopScript: 'Stop-Strata-Q2-Managed.ps1', port: 8080, inferenceModel: 'qwen3.8-flash-next-q2_0', contextWindow: 32768, vision: false, minFreeMiB: 20000, startupTries: 300 },
   onejev9b: { name: 'OneJev 9B', startScript: 'Start-OneJev-Flide.ps1', stopScript: 'Stop-OneJev-Flide.ps1', port: 8083, inferenceModel: 'onejev1.6-9b', contextWindow: 16384, vision: false,
     api: 'systemone', inferencePort: 8082, pauseAux: false, minFreeMiB: 20000, startupTries: 90 }
 };
@@ -58,7 +60,8 @@ function createModelSessions({ stateFile, scriptsDir, gpuServices, sglangService
   readStrataStatus, readSglangStatus, isStrataPortOpen, runScript = script, readGpuStatus = getGpuStatus,
   checkOllamaGpu = async () => {}, log = () => {}, startQuantSetupRunner = async () => {},
   startMayaSetupRunner = async () => { throw new Error('Project Maya setup runner is unavailable'); },
-  startMayaVisionSetupRunner = async () => { throw new Error('Project Maya Vision setup runner is unavailable'); } }) {
+  startMayaVisionSetupRunner = async () => { throw new Error('Project Maya Vision setup runner is unavailable'); },
+  onlyVariants = null }) {
   let current = null;
   let timer = null;
   let serial = Promise.resolve();
@@ -282,6 +285,16 @@ function createModelSessions({ stateFile, scriptsDir, gpuServices, sglangService
         vision: { enabled: false, available: false } };
     } catch { return null; }
   }
+  // Strata Q2_0 reports /health without an API key. images:true only says the engine can take images.
+  async function strataQ2Status(variant) {
+    try {
+      const response = await fetch(`http://127.0.0.1:${variant.port}/health`, { signal: AbortSignal.timeout(1800) });
+      if (!response.ok) return null;
+      const health = await response.json();
+      return { ready: health.status === 'ok' && health.loaded === true && health.model === variant.inferenceModel && Number(health.max_context) === variant.contextWindow,
+        context: { max_positions: Number(health.max_context) }, vision: { enabled: false, available: false } };
+    } catch { return null; }
+  }
   async function mayaStatus(variant) {
     try {
       const response = await fetch(`http://127.0.0.1:${variant.port}/health`, { signal: AbortSignal.timeout(1800) });
@@ -323,7 +336,7 @@ function createModelSessions({ stateFile, scriptsDir, gpuServices, sglangService
       effective_model: effective_model || null, context: context || null, vision: vision || null };
   }
   function models() {
-    return { object: 'list', data: Object.entries(VARIANTS).map(([id, variant]) => ({
+    return { object: 'list', data: Object.entries(VARIANTS).filter(([id]) => !onlyVariants || onlyVariants.includes(id)).map(([id, variant]) => ({
       id, object: 'model', owned_by: 'ollama-pc-monitor',
       name: variant.name, vision: variant.vision,
       context_window: variant.contextWindow,
@@ -386,7 +399,7 @@ function createModelSessions({ stateFile, scriptsDir, gpuServices, sglangService
     }
   }
   async function create(input) {
-    if (!Object.hasOwn(VARIANTS, input?.model) || !Number.isInteger(input.ttl_seconds) || input.ttl_seconds < 60 || input.ttl_seconds > 3600 ||
+    if (!Object.hasOwn(VARIANTS, input?.model) || (onlyVariants && !onlyVariants.includes(input.model)) || !Number.isInteger(input.ttl_seconds) || input.ttl_seconds < 60 || input.ttl_seconds > 3600 ||
         typeof input.request_id !== 'string' || !/^[A-Za-z0-9_.:-]{1,128}$/.test(input.request_id))
       throw fault(400, 'bad_request', 'model, ttl_seconds, or request_id is invalid');
     return queue(async () => {
@@ -440,6 +453,7 @@ function createModelSessions({ stateFile, scriptsDir, gpuServices, sglangService
           for (let i = 0; i < (variant.startupTries || (input.model.startsWith('strata') ? 90 : 300)); i++) {
             const status = input.model.startsWith('strata') ? await effectiveStatus()
               : variant.api === 'maya' ? await mayaStatus(variant)
+                : variant.api === 'strata-q2' ? await strataQ2Status(variant)
                 : variant.api === 'systemone' ? await (readSglangStatus || systemoneStatus)(variant)
                 : await (readSglangStatus || sglangStatus)(variant);
             if (input.model.startsWith('strata') && status) {

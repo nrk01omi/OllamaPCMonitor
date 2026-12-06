@@ -75,6 +75,10 @@ test('model catalog exposes all selectable variants while stopped', () => {
     { id: 'strata128kvision', vision: true, ready: false },
     { id: 'qwen38', vision: false, ready: false },
     { id: 'qwen3coder', vision: false, ready: false },
+    { id: 'glm53flash', vision: false, ready: false },
+    { id: 'glm53flashvision', vision: true, ready: false },
+    { id: 'deepseekflashvision', vision: true, ready: false },
+    { id: 'qfnq2', vision: false, ready: false },
     { id: 'onejev9b', vision: false, ready: false }
   ]);
   assert.equal(catalog.data.find(({ id }) => id === 'qwen38').context_window, 65536);
@@ -82,7 +86,7 @@ test('model catalog exposes all selectable variants while stopped', () => {
   assert.deepEqual([onejev.api, onejev.inference_port, onejev.inference_model, onejev.context_window],
     ['systemone', 8082, 'onejev1.6-9b', 16384]);
   assert.deepEqual(catalog.data.filter(({ id }) => id !== 'onejev9b').map(({ api, inference_port }) => [api, inference_port]),
-    Array(4).fill(['openai', 8082]));
+    [...Array(4).fill(['openai', 8082]), ...Array(3).fill(['maya', 8082]), ['strata-q2', 8082]]);
 });
 
 test('Qwen session selects SGLang launcher and reports the served model ID', async () => {
@@ -142,7 +146,7 @@ test('OneJev session keeps Whisper and the reranker running and releases with an
   await assert.rejects(() => instance.create({ model: 'strata128k', ttl_seconds: 1800, request_id: 'other' }),
     { code: 'session_conflict' });
   assert.deepEqual(await instance.release(session.session_id), { state: 'idle', stopped_by_session: [], restored: [] });
-  assert.deepEqual(scripts, ['sync-sglang-portproxy.ps1', 'Start-OneJev-Flide.ps1', 'Stop-OneJev-Flide.ps1']);
+  assert.deepEqual(scripts, ['Start-OneJev-Flide.ps1', 'Stop-OneJev-Flide.ps1']);
   assert.equal(holds, 0);
 });
 
