@@ -76,6 +76,7 @@ const VARIANTS = {
   // next to it (fp8 weights, ~18 GB), so the session never pauses them.
   // 3090: Q2_0 128K configuration (q2_0-128k.json; same 131072 setup as k128, verified in #80).
   qfnq2: { name: 'Qwen3.8-Flash-Next / Strata Q2_0 128K (3090・Vision なし)', api: 'strata-q2', startScript: 'Start-Strata-Q2-Managed.ps1', stopScript: 'Stop-Strata-Q2-Managed.ps1', port: 8080, inferenceModel: 'qwen3.8-flash-next-q2_0', contextWindow: 131072, vision: false, minFreeMiB: 20000, startupTries: 300 },
+  qfnsc117q2: { name: 'Qwen3.8-Flash-Next SC117 Abliterated / Strata Q2_0 32K (3090)', api: 'strata-q2', startScript: 'Start-Strata-SC117-Q2-Managed.ps1', stopScript: 'Stop-Strata-SC117-Q2-Managed.ps1', port: 8080, inferenceModel: 'qwen3.8-flash-next-sc117-abliterated-q2_0', contextWindow: 32768, vision: false, minFreeMiB: 20000, startupTries: 300 },
   onejev9b: { name: 'OneJev 9B', startScript: 'Start-OneJev-Flide.ps1', stopScript: 'Stop-OneJev-Flide.ps1', port: 8083, inferenceModel: 'onejev1.6-9b', contextWindow: 16384, vision: false,
     api: 'systemone', inferencePort: 8082, pauseAux: false, minFreeMiB: 20000, startupTries: 90 }
 };
@@ -446,7 +447,9 @@ function createModelSessions({ stateFile, scriptsDir, gpuServices, sglangService
       deepseekflashvision: { present: families.deepseek, prepared: Boolean(deepseek.prepared) },
       minimaxflash: { present: exists(extra.minimaxmayaXS.model_dir) || exists(extra.minimaxmayaXS.config), prepared: Boolean(extra.minimaxmayaXS.prepared) },
       inkling2small: { present: exists(extra.inkling2small.model_dir) || exists(extra.inkling2small.config), prepared: Boolean(extra.inkling2small.prepared) },
-      qfnq2: { present: families.q2, prepared: families.q2 }
+      qfnq2: { present: families.q2, prepared: families.q2 },
+      qfnsc117q2: { present: exists('D:/QFN-abliterated-Q2_0-download/Qwen3.8-Flash-Next-GSQ-RCO-abliterated-Q2_0-00001-of-00002.gguf'),
+        prepared: exists('D:/Strata-SC117-Q2_0-pack/native_experts.txt') && exists('C:/Users/omik/AppData/Local/Strata/launch/sc117-abliterated-q2_0-32k.json') }
     };
     for (const id of WSL_VARIANTS) {
       const ready = wsl && exists(path.join(scriptsDir, VARIANTS[id].startScript));

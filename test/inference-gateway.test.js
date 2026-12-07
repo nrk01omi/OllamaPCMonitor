@@ -110,6 +110,34 @@ test('3090 Q2 starts one session for concurrent external inference requests', as
   assert.equal(starts, 1);
 });
 
+test('3090 gateway uses a manually running SC117 model without starting the base Q2 session', async (t) => {
+  let starts = 0;
+  const backend = http.createServer(async (req, res) => {
+    for await (const _chunk of req) { /* drain */ }
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ model: 'qwen3.8-flash-next-sc117-abliterated-q2_0' }));
+  });
+  const backendPort = await listen(backend);
+  t.after(() => backend.close());
+  const gateway = createInferenceGateway({ q2Mode: true,
+    modelSessions: { activeModel: () => null, hasActive: () => false,
+      create: async () => { starts++; throw new Error('must not auto start'); } },
+    sglangServices: { status: async () => ({ selected: 'qfnsc117q2',
+      models: [{ id: 'qfnsc117q2', running: true }] }) },
+    backends: { qfnq2: { model: 'qwen3.8-flash-next-q2_0' },
+      qfnsc117q2: { port: backendPort, model: 'qwen3.8-flash-next-sc117-abliterated-q2_0' } }
+  });
+  const port = await listen(gateway);
+  t.after(() => gateway.close());
+  const response = await fetch(`http://127.0.0.1:${port}/v1/chat/completions`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ model: 'qwen3.8-flash-next-sc117-abliterated-q2_0', messages: [] })
+  });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).model, 'qwen3.8-flash-next-sc117-abliterated-q2_0');
+  assert.equal(starts, 0);
+});
+
 test('8082 gateway forwards model session control requests', async (t) => {
   const control = http.createServer(async (req, res) => {
     const chunks = [];

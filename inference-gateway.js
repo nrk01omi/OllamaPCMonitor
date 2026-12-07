@@ -5,6 +5,7 @@ const fs = require('node:fs');
 
 const BACKENDS = {
   qfnq2: { port: 8080, model: 'qwen3.8-flash-next-q2_0', configFile: 'C:/Users/omik/AppData/Local/Strata/launch/q2_0-128k.json' },
+  qfnsc117q2: { port: 8080, model: 'qwen3.8-flash-next-sc117-abliterated-q2_0', configFile: 'C:/Users/omik/AppData/Local/Strata/launch/sc117-abliterated-q2_0-32k.json' },
   strata128k: { port: 18082, model: 'qwen3.8-flash-next-iq2_xs' },
   strata128kvision: { port: 18082, model: 'orcarouter-qwen3.8-flash-next-uncensored-iq2_xxs' },
   strata128kuncensored: { port: 18082, model: 'orcarouter-qwen3.8-flash-next-uncensored-iq3_xxs' },
@@ -69,7 +70,7 @@ function createInferenceGateway({ modelSessions, sglangServices, controlPort = 1
     try {
       if (q2Mode && req.method === 'POST' && url.pathname === '/v1/chat/completions' && (!modelSessions.hasActive() || q2Startup)) {
         const manual = await sglangServices.status();
-        if (!manual.models.some((item) => item.id === 'qfnq2' && item.running)) await ensureQ2Ready();
+        if (!manual.models.some((item) => item.running)) await ensureQ2Ready();
       }
       let selected = modelSessions.activeModel();
       if (!selected && !modelSessions.hasActive()) {

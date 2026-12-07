@@ -17,7 +17,8 @@ const MODELS = {
   strata128kvision: { label: 'Qwen3.8-Flash-Next Uncensored / OrcaRouter IQ2_XXS 128K (Vision)', port: 18082, vision: true, contextWindow: 131072, inferenceModel: 'orcarouter-qwen3.8-flash-next-uncensored-iq2_xxs', minFreeMiB: 22000, orca: true, orcaIQ2: true, orcaVision: true, start: 'Start-Strata-Uncensored-IQ2XXS-Vision-Managed.ps1', stop: 'Stop-Strata-Managed.ps1', pidFile: require('node:path').join(__dirname, 'data', 'strata-managed.pid') },
   strata128kuncensored: { label: 'Qwen3.8-Flash-Next Uncensored / OrcaRouter IQ3_XXS 32K', port: 18082, vision: false, contextWindow: 32768, inferenceModel: 'orcarouter-qwen3.8-flash-next-uncensored-iq3_xxs', minFreeMiB: 22000, orca: true, start: 'Start-Strata-Uncensored-Managed.ps1', stop: 'Stop-Strata-Managed.ps1', pidFile: require('node:path').join(__dirname, 'data', 'strata-managed.pid') },
   strata128kuncensoredvision: { label: 'Qwen3.8-Flash-Next Uncensored / OrcaRouter IQ2_XXS 128K (Vision)', port: 18082, vision: true, contextWindow: 131072, inferenceModel: 'orcarouter-qwen3.8-flash-next-uncensored-iq2_xxs', minFreeMiB: 22000, orca: true, orcaIQ2: true, orcaVision: true, start: 'Start-Strata-Uncensored-IQ2XXS-Vision-Managed.ps1', stop: 'Stop-Strata-Managed.ps1', pidFile: require('node:path').join(__dirname, 'data', 'strata-managed.pid') },
-  qfnq2: { label: 'Qwen3.8-Flash-Next / Strata Q2_0 128K (3090)', port: 8080, api: 'strata-q2', inferenceModel: 'qwen3.8-flash-next-q2_0', contextWindow: 131072, start: 'Start-Strata-Q2-Managed.ps1', stop: 'Stop-Strata-Q2-Managed.ps1', pidFile: require('node:path').join(__dirname, 'data', 'strata-q2-managed.pid') }
+  qfnq2: { label: 'Qwen3.8-Flash-Next / Strata Q2_0 128K (3090)', port: 8080, api: 'strata-q2', inferenceModel: 'qwen3.8-flash-next-q2_0', contextWindow: 131072, start: 'Start-Strata-Q2-Managed.ps1', stop: 'Stop-Strata-Q2-Managed.ps1', pidFile: require('node:path').join(__dirname, 'data', 'strata-q2-managed.pid') },
+  qfnsc117q2: { label: 'Qwen3.8-Flash-Next SC117 Abliterated / Strata Q2_0 32K (3090)', port: 8080, api: 'strata-q2', inferenceModel: 'qwen3.8-flash-next-sc117-abliterated-q2_0', contextWindow: 32768, start: 'Start-Strata-SC117-Q2-Managed.ps1', stop: 'Stop-Strata-SC117-Q2-Managed.ps1', pidFile: require('node:path').join(__dirname, 'data', 'strata-sc117-q2-managed.pid') }
 };
 
 function runScript(script, args = []) {
@@ -90,7 +91,7 @@ function createSglangServiceManager({ scriptsDir, stateFile, checkOllamaGpu = as
       state.operation = 'running'; state.lastError = null; save();
     } else if (state.operation === 'starting' && state.startedAt && Date.now() - Date.parse(state.startedAt) > 8 * 1000 && !fs.existsSync(MODELS[state.selected]?.pidFile || '')) {
       state.operation = 'failed'; state.lastError = 'SGLang 起動プロセスが開始されませんでした。停止完了またはポート転送のエラーを確認してください。'; save();
-    } else if (state.operation === 'starting' && state.startedAt && Date.now() - Date.parse(state.startedAt) > 10 * 60 * 1000) {
+    } else if (state.operation === 'starting' && state.startedAt && Date.now() - Date.parse(state.startedAt) > (state.selected === 'qfnsc117q2' ? 20 : 10) * 60 * 1000) {
       state.operation = 'failed'; state.lastError = '10 分以内に SGLang API が起動しませんでした。ログを確認してください。'; save();
     }
     const active = state.operation === 'starting' || models.some((model) => model.running);
