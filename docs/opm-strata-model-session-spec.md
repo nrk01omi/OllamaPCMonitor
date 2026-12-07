@@ -172,3 +172,9 @@ OPM が GPU PC を使う間は、NKS 側にも期限付きの「外部 LLM セ�
 準備は OPM の `/monitor/api/strata-uncensored/setup` から開始し、作業宣言と全モデル停止を必須にする。HF repo は gated のため利用許可と Hugging Face CLI ログインが必要。モデルは専用ディレクトリ `D:\Strata-data\models\Qwen3.8-Flash-Next-Uncensored-IQ3_XXS` に取得し、既存モデルの dense pack は流用せず `tools/iq_pack.py --compat-bf16` で `D:\Strata-data\packs\orca-iq3_xxs` を作る。画像入力は初版の対象外。Strata の互換資料は 49.8 GiB の空き RAM にランタイム分を加算するよう記載しており、起動スクリプトは余裕を見て空き 52 GiB 未満なら開始しない。ready 判定では実効モデル名、32K context、vision 無効を照合する。
 
 2026-12-07 追記: 既存のIQ3_XXS本体にOrcaRouterのF16 mmprojを追加し、Vision構成 `strata128kuncensoredvision` を別カタログIDとして用意した。共通推論入口は `:8082/v1/chat/completions`、実効モデル名は同じ `orcarouter-qwen3.8-flash-next-uncensored-iq3_xxs`、Visionあり・131072 context。Vision設定とOPMカタログは反映済みだが、実機起動は未確認。OPMの起動要求は空きRAM 44.1 GiBに対し52 GiB必須で安全拒否されたため、起動可能・外部推論可能とは判定しない。カタログの `compatible=false` と理由を返し、OPM起動・外部セッション作成の両方でRAMゲートを適用する。
+
+2026-12-07 IQ2_XXS追記: 同じ公開カタログID `strata128kuncensoredvision` を維持し、内部の実効モデルを `orcarouter-qwen3.8-flash-next-uncensored-iq2_xxs` に変更した。Hub revision `3e4e21135b75cdd1ad8a0ca18f575d340887ded9` の2 shard（44,615,966,944 / 30,232,371,488 bytes）を取得し、専用 `D:\Strata-data\packs\orca-iq2_xxs` を `iq_pack.py --compat-bf16` で生成。設定はVisionあり、131072 context、int8 KV、optional MTPを省略し `--spec 4` を指定。初回実測でreadyまで約43.5 GiBのRAMを使ったため、OPM/起動スクリプトの空きRAMゲートを47 GiBに設定した。
+
+実機確認: 空きRAM 50.1 GiBでOPMから起動し、Strata `/v1/status` がIQ2_XXS、131072 context、Vision availableを返した。短文APIは26 prompt / 2 completion tokens、1.52秒で `4`。合成画像のOCRは139 / 13 tokens、3.34秒で `VISION 42`。Vision要求後の空きRAMは6.0 GiB、VRAM空きは1,134 MiB。最初の起動はnative pack必須の `--spec` が抜けて失敗したため、`--spec 4` を追加して再起動した。OPMのポート共用サービス一覧が通常版も実行中と誤表示する問題を修正し、モデル名一致もready判定に含める。
+
+同日追加: 作業宣言の解除後に外部クライアントが旧VisionカタログID `strata128kvision` から通常版を再起動したため、既存IDを維持したままIQ2_XXS Uncensored Vision構成へ割り当てた。明示ID `strata128kuncensoredvision` も同じ構成を指す。テキスト専用の通常版ID `strata128k` は維持する。旧Vision ID経由でOPM起動・readyと2+2→4の推論を再確認した。

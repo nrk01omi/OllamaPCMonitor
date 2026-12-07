@@ -205,7 +205,7 @@
   function createStrataUncensoredPanel() {
     const panel = document.createElement('section');
     panel.className = 'agent-services-card';
-    panel.innerHTML = '<div class="agent-services-title"><span>Qwen3.8-Flash-Next Uncensored / OrcaRouter</span><small id="strata-uncensored-note">状態を確認中</small></div><div class="quant-controls"><button type="button" id="strata-uncensored-setup">IQ3_XXSを準備（約85.2GB）</button><a href="https://huggingface.co/orcarouter/Qwen3.8-Flash-Next-Uncensored-GGUF" target="_blank" rel="noopener">HFで利用許可を確認</a></div><small id="strata-uncensored-output"></small>';
+    panel.innerHTML = '<div class="agent-services-title"><span>Qwen3.8-Flash-Next Uncensored / OrcaRouter</span><small id="strata-uncensored-note">状態を確認中</small></div><div class="quant-controls"><button type="button" id="strata-uncensored-setup">IQ2_XXS Vision 128Kを準備（約74.8GB）</button><a href="https://huggingface.co/orcarouter/Qwen3.8-Flash-Next-Uncensored-GGUF" target="_blank" rel="noopener">HFで利用許可を確認</a></div><small id="strata-uncensored-output"></small>';
     $('strata-quant-select').closest('section').after(panel);
     $('strata-uncensored-setup').addEventListener('click', prepareStrataUncensored);
   }
@@ -344,7 +344,7 @@
 
   async function refreshStrataUncensored() {
     try {
-      const response = await fetch('/monitor/api/strata-uncensored', { cache: 'no-store' });
+      const response = await fetch('/monitor/api/strata-uncensored-iq2xxs', { cache: 'no-store' });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const settings = await response.json();
       if (!$('strata-uncensored-setup')) createStrataUncensoredPanel();
@@ -354,23 +354,23 @@
       const expected = Number(settings.expected_bytes || 85202668032);
       $('strata-uncensored-note').textContent = setup.state === 'running' ? '重み取得・Strata pack変換中'
         : setup.state === 'failed' ? `準備失敗: ${setup.error}`
-          : settings.prepared ? `準備完了・IQ3_XXS / 32K${settings.vision_prepared ? ' / テキスト・Vision 128K' : ' / テキストのみ'}${settings.vision_memory_gate_passed ? '' : ` / Vision起動保留: 空きRAM ${settings.free_ram_gib}/${settings.min_free_ram_gib} GiB`}`
+          : settings.prepared ? `準備完了・IQ2_XXS / Vision 128K${settings.vision_memory_gate_passed ? '' : ` / 起動保留: 空きRAM ${settings.free_ram_gib}/${settings.min_free_ram_gib} GiB`}`
             : downloaded > 0 ? `モデル取得済み ${(downloaded / 1e9).toFixed(1)} / ${(expected / 1e9).toFixed(1)} GB`
               : '未準備・HFの利用許可が必要';
-      $('strata-uncensored-setup').textContent = settings.prepared ? '準備完了' : setup.state === 'running' ? '準備中' : 'IQ3_XXSを準備（約85.2GB）';
+      $('strata-uncensored-setup').textContent = settings.prepared ? '準備完了' : setup.state === 'running' ? '準備中' : 'IQ2_XXS Vision 128Kを準備（約74.8GB）';
       $('strata-uncensored-setup').disabled = busy || setup.state === 'running' || settings.prepared;
       $('strata-uncensored-output').textContent = setup.output ? setup.output.split('\n').filter(Boolean).slice(-2).join(' / ')
-        : '外部APIのモデルID: strata128kuncensored。32K。Vision版は別モデル項目として選べます。HFリポジトリの利用許可とログインが必要です。';
+        : '外部APIのモデルID: strata128kuncensoredvision。IQ2_XXS / 128K / Vision。IQ3_XXSテキスト版のID strata128kuncensored はそのままです。';
     } catch { /* monitor may be restarting */ }
   }
 
   async function prepareStrataUncensored() {
     $('strata-uncensored-setup').disabled = true;
     try {
-      const response = await fetch('/monitor/api/strata-uncensored/setup', { method: 'POST' });
+      const response = await fetch('/monitor/api/strata-uncensored-iq2xxs/setup', { method: 'POST' });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
-      $('pr-message').className = 'pr-message'; $('pr-message').textContent = 'OrcaRouter Uncensored IQ3_XXS の準備を開始しました';
+      $('pr-message').className = 'pr-message'; $('pr-message').textContent = 'OrcaRouter Uncensored IQ2_XXS Vision 128K の準備を開始しました';
       await refreshStrataUncensored();
     } catch (error) {
       $('strata-uncensored-setup').disabled = false;

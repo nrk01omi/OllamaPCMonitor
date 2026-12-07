@@ -6,9 +6,9 @@ const fs = require('node:fs');
 const BACKENDS = {
   qfnq2: { port: 8080, model: 'qwen3.8-flash-next-q2_0', configFile: 'C:/Users/omik/AppData/Local/Strata/launch/q2_0-128k.json' },
   strata128k: { port: 18082, model: 'qwen3.8-flash-next-iq2_xs' },
-  strata128kvision: { port: 18082, model: 'qwen3.8-flash-next-iq2_xs' },
+  strata128kvision: { port: 18082, model: 'orcarouter-qwen3.8-flash-next-uncensored-iq2_xxs' },
   strata128kuncensored: { port: 18082, model: 'orcarouter-qwen3.8-flash-next-uncensored-iq3_xxs' },
-  strata128kuncensoredvision: { port: 18082, model: 'orcarouter-qwen3.8-flash-next-uncensored-iq3_xxs' },
+  strata128kuncensoredvision: { port: 18082, model: 'orcarouter-qwen3.8-flash-next-uncensored-iq2_xxs' },
   qwen38: { port: 30000, model: 'qwen3.8-27b' },
   qwen3coder: { port: 30001, model: 'qwen3-coder-30b' },
   glm53flash: { port: 8080, model: 'glm-5.3-flash' },

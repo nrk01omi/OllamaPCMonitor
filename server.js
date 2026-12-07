@@ -89,6 +89,7 @@ const sglangServices = createSglangServiceManager({
   checkOllamaGpu,
   getStrataQuant: () => modelSessions ? modelSessions.quantSettings() : { selected: 'IQ2_XS', prepared: false },
   getOrcaSettings: () => modelSessions ? modelSessions.orcaSettings() : { prepared: false },
+  getOrcaIQ2Settings: () => modelSessions ? modelSessions.orcaIQ2Settings() : { prepared: false },
   getMayaSettings: () => modelSessions ? modelSessions.mayaSettings() : { prepared: false },
   getDeepSeekSettings: () => modelSessions ? modelSessions.deepSeekSettings() : { prepared: false },
   getMayaExtraSettings: () => modelSessions ? modelSessions.mayaExtraSettings() : {},
@@ -117,6 +118,13 @@ modelSessions = createModelSessions({
     child.stderr.on('data', (chunk) => onLine(String(chunk).trimEnd()));
     child.once('error', reject);
     child.once('close', (code) => code === 0 ? resolve() : reject(new Error(`OrcaRouter Uncensored setup exited with code ${code}`)));
+  }),
+  startOrcaIQ2SetupRunner: (onLine) => new Promise((resolve, reject) => {
+    const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'scripts', 'Prepare-Strata-Uncensored-IQ2XXS.ps1')], { windowsHide: true });
+    child.stdout.on('data', (chunk) => onLine(String(chunk).trimEnd()));
+    child.stderr.on('data', (chunk) => onLine(String(chunk).trimEnd()));
+    child.once('error', reject);
+    child.once('close', (code) => code === 0 ? resolve() : reject(new Error(`OrcaRouter IQ2_XXS setup exited with code ${code}`)));
   }),
   startMayaSetupRunner: (onLine) => new Promise((resolve, reject) => {
     const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'scripts', 'Prepare-Maya.ps1')], { windowsHide: true });
@@ -409,6 +417,11 @@ async function handlePresenceApi(req, res, url) {
   }
   if (url.pathname === '/monitor/api/strata-quant' && req.method === 'GET') return asJson(res, modelSessions.quantSettings());
   if (url.pathname === '/monitor/api/strata-uncensored' && req.method === 'GET') return asJson(res, modelSessions.orcaSettings());
+  if (url.pathname === '/monitor/api/strata-uncensored-iq2xxs' && req.method === 'GET') return asJson(res, modelSessions.orcaIQ2Settings());
+  if (url.pathname === '/monitor/api/strata-uncensored-iq2xxs/setup' && req.method === 'POST') {
+    try { return asJson(res, await modelSessions.startOrcaIQ2Setup(), 202); }
+    catch (error) { return asJson(res, { error: error.message, code: error.code }, error.status || 500); }
+  }
   if (url.pathname === '/monitor/api/strata-uncensored/setup' && req.method === 'POST') {
     try { return asJson(res, await modelSessions.startOrcaSetup(), 202); }
     catch (error) { return asJson(res, { error: error.message, code: error.code }, error.status || 500); }

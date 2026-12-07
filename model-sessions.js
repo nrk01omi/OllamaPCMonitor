@@ -11,6 +11,7 @@ const { getGpuStatus } = require('./gpu');
 const MODEL = 'qwen3.8-flash-next-iq2_xs';
 const MODEL_IQ3 = 'qwen3.8-flash-next-iq3_xxs';
 const MODEL_ORCA_IQ3 = 'orcarouter-qwen3.8-flash-next-uncensored-iq3_xxs';
+const MODEL_ORCA_IQ2_XXS = 'orcarouter-qwen3.8-flash-next-uncensored-iq2_xxs';
 const QUANT_STATE_FILE = path.join(__dirname, 'data', 'strata-quant.json');
 const QUANT_SETUP_PID_FILE = path.join(__dirname, 'data', 'strata-iq3xxs-setup.pid');
 const ORCA_STATE_FILE = path.join(__dirname, 'data', 'strata-uncensored-setup-state.json');
@@ -22,6 +23,17 @@ const ORCA_SHARDS = [
 const ORCA_PACK = 'D:\\Strata-data\\packs\\orca-iq3_xxs';
 const ORCA_CONFIG = 'C:\\Apps\\Strata\\terminal\\strata-orca-iq3_xxs.json';
 const ORCA_VISION_CONFIG = 'C:\\Apps\\Strata\\terminal\\strata-orca-iq3_xxs-vision.json';
+const ORCA_IQ2_STATE_FILE = path.join(__dirname, 'data', 'strata-uncensored-iq2xxs-setup-state.json');
+const ORCA_IQ2_MODELS_DIR = 'D:\\Maya-data\\models\\OrcaRouter-Qwen3.8-Flash-Next-Uncensored-IQ2_XXS';
+const ORCA_IQ2_SHARDS = [
+  ['Qwen3.8-Flash-Next-Uncensored-IQ2_XXS-00001-of-00002.gguf', 44615966944],
+  ['Qwen3.8-Flash-Next-Uncensored-IQ2_XXS-00002-of-00002.gguf', 30232371488]
+];
+const ORCA_IQ2_PACK = 'D:\\Strata-data\\packs\\orca-iq2_xxs';
+const ORCA_IQ2_VISION_CONFIG = 'C:\\Apps\\Strata\\terminal\\strata-orca-iq2_xxs-vision.json';
+const ORCA_IQ2_MMPROJ = 'D:\\Maya-data\\models\\OrcaRouter-Qwen3.8-Flash-Next-Uncensored-IQ3_XXS\\mmproj-Qwen3.8-Flash-Next-Uncensored-F16.gguf';
+const ORCA_IQ2_MIN_FREE_RAM_BYTES = 47 * 1024 * 1024 * 1024;
+const ORCA_IQ2_CONTEXT = 131072;
 const ORCA_MMPROJ = path.join(ORCA_MODELS_DIR, 'mmproj-Qwen3.8-Flash-Next-Uncensored-F16.gguf');
 const ORCA_CONTEXT = 32768;
 const ORCA_VISION_CONTEXT = 131072;
@@ -50,9 +62,9 @@ const MAYA_FILES = [
 ];
 const VARIANTS = {
   strata128k: { name: 'Qwen3.8-Flash-Next / Strata 128K (Vision なし)', startScript: 'Start-Strata-Managed.ps1', stopScript: 'Stop-Strata-Managed.ps1', port: 18082, inferenceModel: MODEL, contextWindow: 131072, vision: false },
-  strata128kvision: { name: 'Qwen3.8-Flash-Next / Strata 128K (Vision あり)', startScript: 'Start-Strata-Vision-Managed.ps1', stopScript: 'Stop-Strata-Managed.ps1', port: 18082, inferenceModel: MODEL, contextWindow: 131072, vision: true },
+  strata128kvision: { name: 'Qwen3.8-Flash-Next Uncensored / OrcaRouter IQ2_XXS 128K (Vision)', startScript: 'Start-Strata-Uncensored-IQ2XXS-Vision-Managed.ps1', stopScript: 'Stop-Strata-Managed.ps1', port: 18082, inferenceModel: MODEL_ORCA_IQ2_XXS, contextWindow: ORCA_IQ2_CONTEXT, vision: true, orca: true, orcaIQ2: true, orcaVision: true, minFreeMiB: 22000 },
   strata128kuncensored: { name: 'Qwen3.8-Flash-Next Uncensored / OrcaRouter IQ3_XXS 32K', startScript: 'Start-Strata-Uncensored-Managed.ps1', stopScript: 'Stop-Strata-Managed.ps1', port: 18082, inferenceModel: MODEL_ORCA_IQ3, contextWindow: ORCA_CONTEXT, vision: false, orca: true, minFreeMiB: 22000 },
-  strata128kuncensoredvision: { name: 'Qwen3.8-Flash-Next Uncensored / OrcaRouter IQ3_XXS 128K (Vision)', startScript: 'Start-Strata-Uncensored-Vision-Managed.ps1', stopScript: 'Stop-Strata-Managed.ps1', port: 18082, inferenceModel: MODEL_ORCA_IQ3, contextWindow: ORCA_VISION_CONTEXT, vision: true, orca: true, orcaVision: true, minFreeMiB: 22000 },
+  strata128kuncensoredvision: { name: 'Qwen3.8-Flash-Next Uncensored / OrcaRouter IQ2_XXS 128K (Vision)', startScript: 'Start-Strata-Uncensored-IQ2XXS-Vision-Managed.ps1', stopScript: 'Stop-Strata-Managed.ps1', port: 18082, inferenceModel: MODEL_ORCA_IQ2_XXS, contextWindow: ORCA_IQ2_CONTEXT, vision: true, orca: true, orcaIQ2: true, orcaVision: true, minFreeMiB: 22000 },
   qwen38: { name: 'Qwen3.8-27B', startScript: 'Start-Qwen38-SGLang.ps1', stopScript: 'Stop-Qwen38-SGLang.ps1', port: 30000, inferenceModel: 'qwen3.8-27b', contextWindow: 65536, vision: false },
   qwen3coder: { name: 'Qwen3-Coder-30B', startScript: 'Start-Qwen3Coder-SGLang.ps1', stopScript: 'Stop-Qwen3Coder-SGLang.ps1', port: 30001, inferenceModel: 'qwen3-coder-30b', contextWindow: 65536, vision: false },
   glm53flash: { name: 'GLM-5.3-Flash / Project Maya Maya-XS 128K (Vision なし)', api: 'maya', startScript: 'Start-Maya-Managed.ps1', stopScript: 'Stop-Maya-Managed.ps1', port: 8080, inferenceModel: MAYA_MODEL, contextWindow: MAYA_CONTEXT, vision: false, minFreeMiB: 24576, startupTries: 600 },
@@ -111,7 +123,7 @@ function createModelSessions({ stateFile, scriptsDir, gpuServices, sglangService
   checkOllamaGpu = async () => {}, log = () => {}, startQuantSetupRunner = async () => {}, startOrcaSetupRunner = async () => {},
   startMayaSetupRunner = async () => { throw new Error('Project Maya setup runner is unavailable'); },
   startMayaVisionSetupRunner = async () => { throw new Error('Project Maya Vision setup runner is unavailable'); },
-  startMayaExtraSetupRunner = async () => { throw new Error('Project Maya model setup runner is unavailable'); },
+  startMayaExtraSetupRunner = async () => { throw new Error('Project Maya model setup runner is unavailable'); }, startOrcaIQ2SetupRunner = async () => { throw new Error('OrcaRouter IQ2_XXS setup runner is unavailable'); },
   detectInstallation = null }) {
   let current = null;
   let timer = null;
@@ -119,6 +131,7 @@ function createModelSessions({ stateFile, scriptsDir, gpuServices, sglangService
   let strataQuant = 'IQ2_XS';
   let quantSetup = { state: 'idle', output: '', error: null, started_at: null };
   let orcaSetup = { state: 'idle', output: '', error: null, started_at: null };
+  let orcaIQ2Setup = { state: 'idle', output: '', error: null, started_at: null };
   let mayaSetup = { state: 'idle', output: '', error: null, started_at: null };
   let mayaVisionSetup = { state: 'idle', output: '', error: null, started_at: null };
   let mayaExtraSetup = { state: 'idle', model: null, output: '', error: null, started_at: null };
@@ -129,8 +142,9 @@ function createModelSessions({ stateFile, scriptsDir, gpuServices, sglangService
     if (['IQ2_XS', 'IQ3_XXS'].includes(saved.quant)) strataQuant = saved.quant;
   } catch { /* default quant */ }
   try { orcaSetup = { ...orcaSetup, ...JSON.parse(fs.readFileSync(ORCA_STATE_FILE, 'utf8')) }; } catch { /* first setup */ }
+  try { orcaIQ2Setup = { ...orcaIQ2Setup, ...JSON.parse(fs.readFileSync(ORCA_IQ2_STATE_FILE, 'utf8')) }; } catch { /* first setup */ }
   const isStrata = (id) => Boolean(VARIANTS[id] && id.startsWith('strata'));
-  const usesQuantSelector = (id) => id === 'strata128k' || id === 'strata128kvision';
+  const usesQuantSelector = (id) => id === 'strata128k';
   const inferenceModelFor = (id) => usesQuantSelector(id)
     ? (strataQuant === 'IQ3_XXS' ? MODEL_IQ3 : MODEL)
     : VARIANTS[id]?.inferenceModel;
@@ -165,8 +179,42 @@ function createModelSessions({ stateFile, scriptsDir, gpuServices, sglangService
       vision_memory_gate_passed: memoryGatePassed, vision_memory_reason: memoryReason,
       expected_bytes: ORCA_SHARDS.reduce((sum, [, size]) => sum + size, 0), models_dir: ORCA_MODELS_DIR, setup: orcaSetup };
   }
+  function orcaIQ2Settings() {
+    const shards = ORCA_IQ2_SHARDS.map(([name]) => path.join(ORCA_IQ2_MODELS_DIR, name));
+    const modelDownloaded = ORCA_IQ2_SHARDS.every(([name, size], index) => {
+      try { return fs.statSync(shards[index]).size === size; } catch { return false; }
+    });
+    const packReady = ['dense.bin', 'index.txt', 'native_experts.txt', 'compat-bf16.json', 'tokenizer\\vocab.json', 'tokenizer\\chat_template.jinja']
+      .every((name) => fs.existsSync(path.join(ORCA_IQ2_PACK, name)));
+    let visionConfig = null;
+    try { visionConfig = JSON.parse(fs.readFileSync(ORCA_IQ2_VISION_CONFIG, 'utf8')); } catch { /* not prepared */ }
+    const visionDownloaded = (() => { try { return fs.statSync(ORCA_IQ2_MMPROJ).size === 907543296; } catch { return false; } })();
+    const contextIndex = Array.isArray(visionConfig?.args) ? visionConfig.args.indexOf('--max-context') : -1;
+    const specIndex = Array.isArray(visionConfig?.args) ? visionConfig.args.indexOf('--spec') : -1;
+    const visionPrepared = modelDownloaded && packReady && visionDownloaded && visionConfig?.args?.includes('--vision') && contextIndex >= 0 &&
+      specIndex >= 0 && Number(visionConfig.args[specIndex + 1]) >= 2 &&
+      Number(visionConfig.args[contextIndex + 1]) === ORCA_IQ2_CONTEXT && visionConfig.vision?.mmproj === ORCA_IQ2_MMPROJ &&
+      visionConfig.vision?.model === shards[0] && visionConfig.model_name === MODEL_ORCA_IQ2_XXS &&
+      fs.existsSync(visionConfig.vision?.exe || '');
+    const freeRamBytes = os.freemem();
+    const freeRamGiB = Math.round(freeRamBytes / (1024 ** 3) * 10) / 10;
+    const memoryGatePassed = freeRamBytes >= ORCA_IQ2_MIN_FREE_RAM_BYTES;
+    const memoryReason = memoryGatePassed ? null : `IQ2_XXS Vision startup gate is 47 GiB free RAM; currently ${freeRamGiB} GiB is available`;
+    const downloadedBytes = ORCA_IQ2_SHARDS.reduce((sum, [name]) => {
+      try { return sum + fs.statSync(path.join(ORCA_IQ2_MODELS_DIR, name)).size; } catch { return sum; }
+    }, 0);
+    return { model: 'strata128kuncensoredvision', name: VARIANTS.strata128kuncensoredvision.name,
+      repository: 'orcarouter/Qwen3.8-Flash-Next-Uncensored-GGUF', revision: '3e4e21135b75cdd1ad8a0ca18f575d340887ded9',
+      quant: 'IQ2_XXS', context_window: ORCA_IQ2_CONTEXT, model_downloaded: modelDownloaded,
+      prepared: visionPrepared, vision_downloaded: visionDownloaded, vision_prepared: visionPrepared,
+      vision_file: ORCA_IQ2_MMPROJ, vision_expected_bytes: 907543296, vision_context_window: ORCA_IQ2_CONTEXT,
+      downloaded_bytes: downloadedBytes, expected_bytes: ORCA_IQ2_SHARDS.reduce((sum, [, size]) => sum + size, 0),
+      models_dir: ORCA_IQ2_MODELS_DIR, free_ram_gib: freeRamGiB, min_free_ram_gib: 47,
+      memory_gate_passed: memoryGatePassed, memory_reason: memoryReason,
+      vision_memory_gate_passed: memoryGatePassed, vision_memory_reason: memoryReason, setup: orcaIQ2Setup };
+  }
   async function startOrcaSetup() {
-    if (orcaSetup.state === 'running') throw fault(409, 'setup_running', 'OrcaRouter Uncensored setup is already running');
+    if (orcaSetup.state === 'running' || orcaIQ2Setup.state === 'running') throw fault(409, 'setup_running', 'OrcaRouter Uncensored setup is already running');
     if (current && current.state !== 'idle') throw fault(409, 'session_conflict', 'Release the active model session before setup');
     if (orcaSettings().prepared) throw fault(409, 'setup_complete', 'OrcaRouter Uncensored IQ3_XXS is already prepared');
     const services = await sglangServices.status();
@@ -203,6 +251,45 @@ function createModelSessions({ stateFile, scriptsDir, gpuServices, sglangService
       }
     })();
     return orcaSettings();
+  }
+  async function startOrcaIQ2Setup() {
+    if (orcaSetup.state === 'running' || orcaIQ2Setup.state === 'running') throw fault(409, 'setup_running', 'OrcaRouter Uncensored setup is already running');
+    if (current && current.state !== 'idle') throw fault(409, 'session_conflict', 'Release the active model session before setup');
+    if (orcaIQ2Settings().prepared) throw fault(409, 'setup_complete', 'OrcaRouter IQ2_XXS Vision is already prepared');
+    const services = await sglangServices.status();
+    if (services.operation !== 'idle' || services.models.some((model) => model.running))
+      throw fault(409, 'gpu_busy', 'Stop the running model before OrcaRouter IQ2_XXS setup');
+    if (await portOpen()) throw fault(409, 'gpu_busy', 'Stop the running Strata backend before setup');
+    const nks = presence.getSnapshot().nks;
+    if (nks.status !== 'ok' || !nks.response?.work_hold_until || Date.parse(nks.response.work_hold_until) <= Date.now())
+      throw fault(409, 'work_hold_required', 'Register and verify an OPM work declaration before setup');
+    await checkOllamaGpu();
+    orcaIQ2Setup = { state: 'running', output: '', error: null, started_at: new Date().toISOString() };
+    fs.mkdirSync(path.dirname(ORCA_IQ2_STATE_FILE), { recursive: true });
+    fs.writeFileSync(ORCA_IQ2_STATE_FILE, JSON.stringify(orcaIQ2Setup, null, 2));
+    sleepGuard.setSessionActive(true);
+    void (async () => {
+      try {
+        await startOrcaIQ2SetupRunner((line) => {
+          orcaIQ2Setup.output = (orcaIQ2Setup.output + line + '\n').slice(-12000);
+          fs.writeFileSync(ORCA_IQ2_STATE_FILE, JSON.stringify(orcaIQ2Setup, null, 2));
+        });
+        orcaIQ2Setup = { ...orcaIQ2Setup, state: 'complete' };
+      } catch (error) {
+        const output = String(orcaIQ2Setup.output || '');
+        const friendly = output.includes('HF_ACCESS_REQUIRED')
+          ? 'Hugging Face CLI にログインし、OrcaRouter の gated リポジトリへのアクセスを承認してから再実行してください。'
+          : output.includes('HF_DOWNLOAD_FAILED')
+            ? 'Hugging Face から取得できませんでした。リポジトリのアクセス承認とネットワークを確認して再実行してください。'
+            : error.message;
+        orcaIQ2Setup = { ...orcaIQ2Setup, state: 'failed', output: friendly === error.message ? orcaIQ2Setup.output : friendly, error: friendly };
+      }
+      finally {
+        fs.writeFileSync(ORCA_IQ2_STATE_FILE, JSON.stringify(orcaIQ2Setup, null, 2));
+        sleepGuard.setSessionActive(false);
+      }
+    })();
+    return orcaIQ2Settings();
   }
   function setStrataQuant(value) {
     if (!['IQ2_XS', 'IQ3_XXS'].includes(value)) throw fault(400, 'bad_request', 'Unsupported Strata quantization');
@@ -334,13 +421,14 @@ function createModelSessions({ stateFile, scriptsDir, gpuServices, sglangService
       .filter(([quant, files]) => exists(path.join(STRATA_TERMINAL, files.vision)) && (quant !== 'IQ3_XXS' || iq3.prepared))
       .map(([quant]) => quant);
     const orca = orcaSettings();
+    const orcaIQ2 = orcaIQ2Settings();
     const maya = mayaSettings();
     const deepseek = deepSeekSettings();
     const extra = mayaExtraSettings();
     const wsl = wslDistroInstalled(WSL_DISTRO);
     const families = {
       strata: Boolean(iq3.present) || strataVisionQuants.length > 0,
-      orca: exists(ORCA_MODELS_DIR) || orca.downloaded_bytes > 0 || orcaSetup.state !== 'idle',
+      orca: exists(ORCA_MODELS_DIR) || orca.downloaded_bytes > 0 || orcaSetup.state !== 'idle' || orcaIQ2.downloaded_bytes > 0 || orcaIQ2Setup.state !== 'idle',
       maya: maya.downloaded_bytes > 0 || maya.model_downloaded || mayaSetup.state !== 'idle',
       deepseek: exists(DEEPSEEK_MODEL_DIR) || exists(DEEPSEEK_CONFIG),
       mayaExtra: Object.values(extra).some((model) => exists(model.model_dir) || exists(model.config)) || mayaExtraSetup.state !== 'idle',
@@ -350,9 +438,9 @@ function createModelSessions({ stateFile, scriptsDir, gpuServices, sglangService
     const strataPrepared = (list) => list.includes(strataQuant);
     const variants = {
       strata128k: { present: families.strata, prepared: strataPrepared(strataQuants) },
-      strata128kvision: { present: strataVisionQuants.length > 0, prepared: strataPrepared(strataVisionQuants) },
+      strata128kvision: { present: Boolean(orcaIQ2.model_downloaded) || orcaIQ2Setup.state !== 'idle', prepared: Boolean(orcaIQ2.vision_prepared) },
       strata128kuncensored: { present: families.orca, prepared: Boolean(orca.prepared) },
-      strata128kuncensoredvision: { present: Boolean(orca.prepared) || Boolean(orca.vision_downloaded), prepared: Boolean(orca.vision_prepared) },
+      strata128kuncensoredvision: { present: Boolean(orcaIQ2.model_downloaded) || orcaIQ2Setup.state !== 'idle', prepared: Boolean(orcaIQ2.vision_prepared) },
       glm53flash: { present: families.maya, prepared: Boolean(maya.variants?.glm53flash?.prepared) },
       glm53flashvision: { present: families.maya, prepared: Boolean(maya.variants?.glm53flashvision?.prepared) },
       deepseekflashvision: { present: families.deepseek, prepared: Boolean(deepseek.prepared) },
@@ -586,9 +674,13 @@ function createModelSessions({ stateFile, scriptsDir, gpuServices, sglangService
       context_window: variant.contextWindow,
       inference_model: inferenceModelFor(id),
       api: apiOf(variant), inference_port: inferencePortOf(variant),
-      ...(variant.orca ? { prepared: variant.orcaVision ? orcaSettings().vision_prepared : orcaSettings().prepared,
-        compatible: variant.orcaVision ? orcaSettings().vision_memory_gate_passed : orcaSettings().memory_gate_passed,
-        ...(variant.orcaVision ? { warning: orcaSettings().vision_memory_reason } : {}) } : {}),
+      ...(variant.orca ? { prepared: variant.orcaVision
+        ? (variant.orcaIQ2 ? orcaIQ2Settings().vision_prepared : orcaSettings().vision_prepared)
+        : orcaSettings().prepared,
+        compatible: variant.orcaVision
+          ? (variant.orcaIQ2 ? orcaIQ2Settings().vision_memory_gate_passed : orcaSettings().vision_memory_gate_passed)
+          : orcaSettings().memory_gate_passed,
+        ...(variant.orcaVision ? { warning: variant.orcaIQ2 ? orcaIQ2Settings().vision_memory_reason : orcaSettings().vision_memory_reason } : {}) } : {}),
       ...(id === 'minimaxflash' ? { prepared: mayaExtraSettings().minimaxmayaXS?.prepared, compatible: true,
         warning: '32K contextで準備済みです。全重みはRAM+VRAMに収まらず、SSD読み込みで低速になる可能性があります' } : {}),
       ...(id === 'inkling2small' ? { prepared: mayaExtraSettings().inkling2small?.prepared, compatible: mayaExtraSettings().inkling2small?.compatible, experimental: true,
@@ -663,10 +755,11 @@ function createModelSessions({ stateFile, scriptsDir, gpuServices, sglangService
       if (!installed.present) throw fault(404, 'model_not_installed', `${VARIANTS[input.model].name} is not installed on this PC`);
       if (!installed.prepared) throw fault(409, 'model_not_prepared', `${VARIANTS[input.model].name} is not prepared on this PC. Run its setup from the dashboard first.`);
       await preflight();
-      if (VARIANTS[input.model]?.orca && !orcaSettings().prepared)
-        throw fault(409, 'model_not_prepared', 'OrcaRouter Uncensored IQ3_XXS is not prepared. Run its setup from the dashboard first.');
-      if (VARIANTS[input.model]?.orcaVision && !orcaSettings().vision_memory_gate_passed)
-        throw fault(409, 'insufficient_memory', orcaSettings().vision_memory_reason);
+      const orcaForModel = VARIANTS[input.model]?.orcaIQ2 ? orcaIQ2Settings() : orcaSettings();
+      if (VARIANTS[input.model]?.orca && !(VARIANTS[input.model]?.orcaVision ? orcaForModel.vision_prepared : orcaForModel.prepared))
+        throw fault(409, 'model_not_prepared', `${VARIANTS[input.model].name} is not prepared. Run its setup from the dashboard first.`);
+      if (VARIANTS[input.model]?.orcaVision && !orcaForModel.vision_memory_gate_passed)
+        throw fault(409, 'insufficient_memory', orcaForModel.vision_memory_reason);
       if (VARIANTS[input.model]?.api === 'maya') {
         const mayaVariant = VARIANTS[input.model];
         const extraKey = input.model === 'minimaxflash' ? 'minimaxmayaXS' : input.model === 'inkling2small' ? 'inkling2small' : null;
@@ -764,7 +857,7 @@ function createModelSessions({ stateFile, scriptsDir, gpuServices, sglangService
     // by stopping the managed process; the NAS can create a fresh session.
     release(current.session_id).catch((error) => log('restart cleanup:', error.message));
   }
-  return { availability, create, get, extend, release, models, installation, quantSettings, setStrataQuant, startQuantSetup, orcaSettings, startOrcaSetup, mayaSettings, deepSeekSettings, mayaExtraSettings, startMayaExtraSetup, startMayaSetup, startMayaVisionSetup,
+  return { availability, create, get, extend, release, models, installation, quantSettings, setStrataQuant, startQuantSetup, orcaSettings, startOrcaSetup, orcaIQ2Settings, startOrcaIQ2Setup, mayaSettings, deepSeekSettings, mayaExtraSettings, startMayaExtraSetup, startMayaSetup, startMayaVisionSetup,
     activeModel: () => current?.state === 'ready' ? current.model : null,
     activeInferenceModel: () => current?.state === 'ready' ? current.effective_model : null,
     hasActive: () => Boolean(current && current.state !== 'idle') };
