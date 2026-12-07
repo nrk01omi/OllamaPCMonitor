@@ -38,4 +38,3 @@ if ($process.HasExited) {
     throw "Q2_0 server exited immediately (code $($process.ExitCode))"
 }
 Write-Host "Q2_0 startup begun (PID $($process.Id))"
-

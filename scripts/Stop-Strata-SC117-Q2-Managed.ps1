@@ -24,4 +24,3 @@ for ($i = 0; $i -lt 30; $i++) {
     Start-Sleep -Seconds 1
 }
 throw 'Q2_0 port 8080 did not close after stopping'
-
