@@ -448,8 +448,8 @@ function createModelSessions({ stateFile, scriptsDir, gpuServices, sglangService
       minimaxflash: { present: exists(extra.minimaxmayaXS.model_dir) || exists(extra.minimaxmayaXS.config), prepared: Boolean(extra.minimaxmayaXS.prepared) },
       inkling2small: { present: exists(extra.inkling2small.model_dir) || exists(extra.inkling2small.config), prepared: Boolean(extra.inkling2small.prepared) },
       qfnq2: { present: families.q2, prepared: families.q2 },
-      qfnsc117q2: { present: exists('D:/QFN-abliterated-Q2_0-download/Qwen3.8-Flash-Next-GSQ-RCO-abliterated-Q2_0-00001-of-00002.gguf'),
-        prepared: exists('D:/Strata-SC117-Q2_0-pack/native_experts.txt') && exists('C:/Users/omik/AppData/Local/Strata/launch/sc117-abliterated-q2_0-32k.json') }
+      qfnsc117q2: { present: exists('F:/Strata/data-local/models/SC117_Q2_0/Qwen3.8-Flash-Next-GSQ-RCO-abliterated-Q2_0-00001-of-00002.gguf'),
+        prepared: exists('F:/Strata/data-local/packs/sc117_q2_0/native_experts.txt') && exists('C:/Users/omik/AppData/Local/Strata/launch/sc117-abliterated-q2_0-32k.json') }
     };
     for (const id of WSL_VARIANTS) {
       const ready = wsl && exists(path.join(scriptsDir, VARIANTS[id].startScript));
